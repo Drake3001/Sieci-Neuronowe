@@ -30,15 +30,18 @@ class PlotManager:
         return run_dir
 
     def save_plot(self, plot: Any, filename: str, extension: str = "png") -> Path:
-        """Save a seaborn or matplotlib plot to the current timestamped folder."""
+        """Save a seaborn or matplotlib plot to the current timestamped folder, supporting subdirectories."""
         if not filename:
             filename = f"plot_{datetime.now().strftime('%H_%M_%S')}.{extension}"
 
-        if "." not in filename:
-            filename = f"{filename}.{extension}"
+        rel_path = Path(filename)
+        if not rel_path.suffix:
+            rel_path = rel_path.with_suffix(f".{extension}")
+
+        output_path = self.run_dir / rel_path
+        output_path.parent.mkdir(parents=True, exist_ok=True)
 
         fig = self._resolve_figure(plot)
-        output_path = self.run_dir / filename
         fig.savefig(output_path, bbox_inches="tight")
         plt.close(fig)
         return output_path
