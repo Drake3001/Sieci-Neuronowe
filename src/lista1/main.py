@@ -138,7 +138,7 @@ def get_num_features_distribution(
     for j in range(n_cols, len(axes)):
         axes[j].set_visible(False)
 
-    fig.suptitle("Distribution of Numerical Features (Violin Plots)", fontsize=15, fontweight="bold", y=0.99)
+    fig.suptitle("Distribution of Numerical Features", fontsize=15, fontweight="bold", y=0.99)
     fig.tight_layout()
     plot_manager.save_plot(fig, filename)
 
@@ -216,6 +216,52 @@ def get_cat_features_distribution(
     fig.tight_layout()
     plot_manager.save_plot(fig, filename)
 
+def get_missing_features_rep(
+    cat_df: pd.DataFrame,
+    num_df: pd.DataFrame, 
+    plot_manager: PlotManager,
+    filename: str,
+)-> None:
+    missing_values = {}
+    for col in num_df:
+        null_ct = num_df[col].isna().sum()
+        if null_ct > 0:
+            missing_values[col] = null_ct
+    for col in cat_df:
+        null_ct = cat_df[col].isna().sum()
+        if null_ct > 0:
+            missing_values[col] = null_ct
+    sns.set_theme(style="whitegrid")
+    fig, ax = plt.subplots(figsize=(8, 5))
+    sns.barplot(
+        x=missing_values.keys(),
+        y=missing_values.values(),
+        ax=ax,
+        legend=False,
+    )
+    ax.set_xlabel("Features missing a value", fontsize=10)
+    ax.set_ylabel("Number of Patients", fontsize=10)
+    ax.set_ylim(0, max(missing_values.values()) * 1.15)
+
+    for p in ax.patches:
+        height = p.get_height()
+        pct = (height / len(missing_values.keys())) * 100
+        ax.annotate(
+            f"{int(height)}",
+            (p.get_x() + p.get_width() / 2.0, height),
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            xytext=(0, 2),
+            textcoords="offset points",
+        )
+
+    fig.suptitle(f"Features missing values", fontsize=14, fontweight="bold", y=1.02)
+    fig.tight_layout()
+    plot_manager.save_plot(fig, filename)
+
+    
+
 def main():
     plot_manager = PlotManager()
     target, num, cat = setup()
@@ -248,7 +294,7 @@ def main():
             filename=f"cat_plots/plot{plot_idx}",
             columns=chunk,
         )
-
+    get_missing_features_rep(cat, num, plot_manager, "missing_values")
 
 if __name__ == "__main__":
     main()
