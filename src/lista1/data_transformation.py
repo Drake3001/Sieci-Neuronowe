@@ -6,27 +6,13 @@ from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.model_selection import train_test_split
 from ucimlrepo import fetch_ucirepo
 
+from .utils import get_columns_names
 
-def get_pipeline()-> ColumnTransformer:
-    categorical_columns = [
-        "sex",
-        "cp",
-        "fbs",
-        "restecg",
-        "exang",
-        "slope",
-        "thal"
-    ]
-    numerical_columns = [
-        "age",
-        "trestbps",
-        "chol",
-        "thalach",
-        "oldpeak",
-        "ca"
-    ]
+
+def get_pipeline() -> ColumnTransformer:
+    categorical_columns, numerical_columns = get_columns_names()
     num_pipeline = Pipeline(steps=[
-        ('imputer', SimpleImputer(strategy='mean')),
+        ('imputer', SimpleImputer(strategy='median')),
         ('scaler', StandardScaler())
     ])
     cat_pipeline = Pipeline(steps=[
@@ -43,16 +29,19 @@ def get_pipeline()-> ColumnTransformer:
     return preprocessor
 
 
-def split_data()->tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
-    heart_disease = fetch_ucirepo(id=45) 
-    feature_df = heart_disease.data.features 
+def split_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
+    heart_disease = fetch_ucirepo(id=45)
+    feature_df = heart_disease.data.features
     target_df = heart_disease.data.targets
+    target_series = target_df.iloc[:, 0].apply(
+        lambda x: "Healthy" if x == 0 else "Disease"
+    )
     X_train, X_test, y_train, y_test = train_test_split(
         feature_df,
-        target_df,
+        target_series,
         test_size=0.2,
         random_state=42,
-        stratify=target_df
+        stratify=target_series,
     )
     return X_train, X_test, y_train, y_test
 

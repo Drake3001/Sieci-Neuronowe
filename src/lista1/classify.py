@@ -15,7 +15,7 @@ def classify():
     final_pipeline.fit(X_train, y_train)
     y_pred = final_pipeline.predict(X_test)
 
-    report = classification_report(y_test, y_pred)
+    report = classification_report(y_test, y_pred, zero_division=0)
     print(report)
 
 

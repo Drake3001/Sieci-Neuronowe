@@ -20,6 +20,6 @@ packages = ["src/lista1"]
 
 [project.scripts]
 lista1_plots = "lista1.data_exploration:main"
-lista1_transform = "lista1.classify:classify"
+lista1_classify = "lista1.classify:classify"
 clear-plots = "lista1.scripts.clear_plots:main"
 clear_plots = "lista1.scripts.clear_plots:main"

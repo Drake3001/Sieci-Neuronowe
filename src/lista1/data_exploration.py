@@ -2,7 +2,7 @@ from ucimlrepo import fetch_ucirepo
 import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
-from utils import PlotManager, setup
+from .utils import PlotManager, setup
 
 
 def get_target_distribution(
@@ -101,15 +101,12 @@ def get_num_features_distribution(
         ax.set_ylabel("Value", fontsize=10)
         ax.set_xlabel("")
 
-    # Hide any unused subplots
     for j in range(n_cols, len(axes)):
         axes[j].set_visible(False)
 
     fig.suptitle("Distribution of Numerical Features", fontsize=15, fontweight="bold", y=0.99)
     fig.tight_layout()
     plot_manager.save_plot(fig, filename)
-
-get_num_features_distriubution = get_num_features_distribution
 
 
 def get_cat_features_distribution(
@@ -145,7 +142,6 @@ def get_cat_features_distribution(
         counts = series.value_counts().sort_index()
         total = len(series)
 
-        # Preserve the original values on X-axis
         x_values = [str(val) for val in counts.index]
         sns.barplot(
             x=x_values,
@@ -173,7 +169,6 @@ def get_cat_features_distribution(
                 textcoords="offset points",
             )
 
-    # Hide unused axes when fewer than 3 columns are provided
     for j in range(len(selected_cols), 3):
         axes[j].set_visible(False)
 
@@ -205,6 +200,7 @@ def get_missing_features_rep(
         y=missing_values.values(),
         ax=ax,
         legend=False,
+        hue=missing_values.keys()
     )
     ax.set_xlabel("Features missing a value", fontsize=10)
     ax.set_ylabel("Number of Patients", fontsize=10)
@@ -212,7 +208,6 @@ def get_missing_features_rep(
 
     for p in ax.patches:
         height = p.get_height()
-        pct = (height / len(missing_values.keys())) * 100
         ax.annotate(
             f"{int(height)}",
             (p.get_x() + p.get_width() / 2.0, height),
@@ -238,19 +233,18 @@ def main():
         target_series,
         plot_manager,
         "target_distribution",
-        xlabel="Severity Class (0 = None, 1-4 = Disease Severity)",
+        xlabel="Severity Class (0 = None, 1-4 = Disease)",
     )
     get_target_distribution(
         target_series_grouped,
         plot_manager,
         "targets_distribution_grouped",
-        xlabel="Severity Class (0 = None, 1-4 = Disease Severity)",
+        xlabel="Severity Class (0 = None, 1-4 = Disease)",
         order=["No Disease (0)", "Disease (1-4)"],
     )
     get_num_features_stats(num, plot_manager, "numeric_statistics")
-    get_num_features_distriubution(num, plot_manager, "numeric_features_distribution")
+    get_num_features_distribution(num, plot_manager, "numeric_features_distribution")
 
-    # Categorical features in batches of up to 3, stored in 'cat_plots' subdirectory
     cat_columns = list(cat.columns)
     for i in range(0, len(cat_columns), 3):
         chunk = cat_columns[i : i + 3]

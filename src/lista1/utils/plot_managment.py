@@ -16,7 +16,11 @@ class PlotManager:
     """Manage a folder of saved plots generated during a run."""
 
     def __init__(self, base_dir: str | Path | None = None) -> None:
-        self.base_dir = Path(base_dir) if base_dir is not None else Path(__file__).resolve().parent / "plots"
+        self.base_dir = (
+            Path(base_dir)
+            if base_dir is not None
+            else Path(__file__).resolve().parent.parent / "plots"
+        )
         self.base_dir.mkdir(parents=True, exist_ok=True)
         self.run_dir = self._create_run_directory()
 
