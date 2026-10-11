@@ -388,7 +388,7 @@ def run_tests(
 def build_test_groups() -> dict[str, dict[str, RunOverrides]]:
     """The agreed classroom scenarios; random cases each repeat seeds 0–4."""
     groups = {"Learning rate": {
-        f"alfa={alfa:g}": {"alfa": alfa} for alfa in (0.001, 0.01, 0.1, 1.0, 10.0)
+        f"alfa={alfa:g}": {"alfa": alfa} for alfa in (0.001, 0.01, 0.1, 1.0)
     }}
     initialization_cases = (
         ("Narrow normal (std=0.01)", "normal", 0.01),

@@ -3,7 +3,6 @@ import pandas as pd
 from typing import Callable
 
 def sigmoid(x: float)->float:
-    # Equivalent sigmoid without overflow for extreme initialization/logits.
     exp_abs = np.exp(-np.abs(x))
     return np.where(np.asarray(x) >= 0, 1 / (1 + exp_abs), exp_abs / (1 + exp_abs))
 
