@@ -1,8 +1,11 @@
 import numpy as np
 import pandas as pd
+from typing import Callable
 
 def sigmoid(x: float)->float:
-    return 1 / (1+np.exp(-x))
+    # Equivalent sigmoid without overflow for extreme initialization/logits.
+    exp_abs = np.exp(-np.abs(x))
+    return np.where(np.asarray(x) >= 0, 1 / (1 + exp_abs), exp_abs / (1 + exp_abs))
 
 
 def predict(W: np.array, x: np.array, b: float)->float:
@@ -27,7 +30,14 @@ def run_reg_log(
     initial_b: float,
     stop_condition: str = "epochs",
     tolerance: float = 1e-6,
+    *,
+    epoch_callback: Callable[[int, np.ndarray, float, float], None] | None = None,
 ):
+    """Return weights, bias and loss history; optionally observe each epoch.
+
+    The callback receives (epoch, copied_weights, bias, mean_training_loss),
+    starting at epoch zero and including the final update.
+    """
     features = feat_df.to_numpy(dtype=float)
     targets = target_df.to_numpy(dtype=float).reshape(-1)
     weights = np.array(initial_w, dtype=float, copy=True)
@@ -46,21 +56,24 @@ def run_reg_log(
     if stop_condition not in {"epochs", "convergence"}:
         raise ValueError("stop_condition must be 'epochs' or 'convergence'")
 
-    predictions = np.array([predict(weights, x, bias) for x in features])
+    predictions = predict(weights, features.T, bias)
     loss_history = [float(np.mean(cost(predictions, targets)))]
+    if epoch_callback is not None:
+        epoch_callback(0, weights.copy(), bias, loss_history[-1])
 
     for _ in range(epoch_count):
         gradient_w = np.mean(
-            [get_derrived_w(x, pred, real)
-             for x, pred, real in zip(features, predictions, targets)],
+            get_derrived_w(features, predictions[:, None], targets[:, None]),
             axis=0,
         )
         gradient_b = np.mean(get_derrived_b(predictions, targets))
         weights -= alfa * gradient_w
         bias -= alfa * gradient_b
 
-        predictions = np.array([predict(weights, x, bias) for x in features])
+        predictions = predict(weights, features.T, bias)
         loss_history.append(float(np.mean(cost(predictions, targets))))
+        if epoch_callback is not None:
+            epoch_callback(len(loss_history) - 1, weights.copy(), bias, loss_history[-1])
         if (
             stop_condition == "convergence"
             and abs(loss_history[-1] - loss_history[-2]) <= tolerance
