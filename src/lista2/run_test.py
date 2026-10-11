@@ -31,14 +31,14 @@ class Initialization:
 
 @dataclass(frozen=True)
 class StoppingSettings:
-    epoch_count: int = 1000
+    epoch_count: int = 2000
     stop_condition: str = "epochs"
     tolerance: float = 1e-6
 
 
 @dataclass(frozen=True)
 class ExperimentConfig:
-    alfa: float = 0.01
+    alfa: float = 1.0
     initialization: Initialization = field(default_factory=Initialization)
     stopping: StoppingSettings = field(default_factory=StoppingSettings)
 
@@ -175,6 +175,8 @@ def _save_group_plots(
     sns.set_theme(style="whitegrid")
     group = summary.iloc[0]["group"]
     run_ids = summary["run_id"].tolist()
+    if len(run_ids) == 1:
+        group = f"{group}: {summary.iloc[0]['run_name']}"
     labels = dict(zip(summary["run_id"], summary["label"]))
     palette = dict(zip(run_ids, sns.color_palette("husl", len(run_ids))))
     baseline_ids = summary.loc[summary["is_baseline"], "run_id"].tolist()
@@ -362,6 +364,13 @@ def run_tests(
         data_manager.save_dataframe(saved_summary, f"{folder}/summary")
         data_manager.save_dataframe(group_history, f"{folder}/loss_history")
         _save_group_plots(group_summary, group_history, manager, folder)
+        # Draw each result from the existing history, without additional fits.
+        for run_id in group_summary["run_id"]:
+            _save_group_plots(
+                group_summary.loc[group_summary["run_id"] == run_id],
+                group_history.loc[group_history["run_id"] == run_id],
+                manager, f"{folder}/runs/{run_id}",
+            )
     aggregated = _initialization_summary(summary)
     if not aggregated.empty:
         data_manager.save_dataframe(aggregated, "initialization_summary")
@@ -397,9 +406,9 @@ def build_test_groups() -> dict[str, dict[str, RunOverrides]]:
         f"{epochs} epochs": {"epoch_count": epochs} for epochs in (100, 500, 2000, 5000)
     }
     groups["Stopping condition"] = {
-        "Fixed 5000 epochs": {},
+        "Fixed 5000 epochs": {"epoch_count": 5000},
         **{f"Tolerance {tolerance:g}": {
-            "stop_condition": "convergence", "tolerance": tolerance,
+            "stop_condition": "convergence", "tolerance": tolerance, "epoch_count": 5000,
         } for tolerance in (1e-3, 1e-5, 1e-7)},
     }
     groups["Initialization comparison (seed=0)"] = {
@@ -413,7 +422,7 @@ def build_test_groups() -> dict[str, dict[str, RunOverrides]]:
 def main() -> None:
     summary, _, run_dir = run_tests(
         build_test_groups(),
-        baseline=ExperimentConfig(alfa=0.1, stopping=StoppingSettings(epoch_count=5000)),
+        baseline=ExperimentConfig(),
     )
     print(summary[["group", "run_name", "is_baseline", "completed_epochs", "accuracy", "f1", "precision", "recall"]].to_string(index=False))
     print(f"Saved experiment data and comparison plot to: {run_dir}")
