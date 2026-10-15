@@ -32,11 +32,7 @@ def run_reg_log(
     *,
     epoch_callback: Callable[[int, np.ndarray, float, float], None] | None = None,
 ):
-    """Return weights, bias and loss history; optionally observe each epoch.
 
-    The callback receives (epoch, copied_weights, bias, mean_training_loss),
-    starting at epoch zero and including the final update.
-    """
     features = feat_df.to_numpy(dtype=float)
     targets = target_df.to_numpy(dtype=float).reshape(-1)
     weights = np.array(initial_w, dtype=float, copy=True)

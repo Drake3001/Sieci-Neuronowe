@@ -227,7 +227,6 @@ def _initialization_summary(summary: pd.DataFrame) -> pd.DataFrame:
     random_runs = summary.loc[~summary["is_baseline"] & summary["initialization_distribution"].notna()]
     rows = []
     for group, runs in random_runs.groupby("group", sort=False):
-        # Seed statistics describe repeated draws of one initialization case.
         if len(runs[["initialization_distribution", "initialization_scale"]].drop_duplicates()) != 1:
             continue
         row = {"group": group, "seed_count": len(runs),
@@ -330,7 +329,6 @@ def run_tests(
             "training_seconds": elapsed,
             **{key: observations[-1][key] for key in ("accuracy", "f1", "precision", "recall", "evaluation_loss")},
         }
-        # Reuse the one fitted baseline in each group's result tables.
         for destination in test_groups if group is None else (group,):
             summary_rows.append({**row, "group": destination})
             history_rows.extend(
@@ -351,7 +349,6 @@ def run_tests(
         output_dir if output_dir is not None else Path(__file__).parent / "plots"
     )
     data_manager = DataFrameManager(run_dir=manager.run_dir)
-    # Both returned tables follow group order, with the baseline first.
     summary = pd.concat([summary.loc[summary["group"] == group] for group in test_groups], ignore_index=True)
     history = pd.concat([history.loc[history["group"] == group] for group in test_groups], ignore_index=True)
     for number, group in enumerate(test_groups, start=1):
@@ -364,7 +361,6 @@ def run_tests(
         data_manager.save_dataframe(saved_summary, f"{folder}/summary")
         data_manager.save_dataframe(group_history, f"{folder}/loss_history")
         _save_group_plots(group_summary, group_history, manager, folder)
-        # Draw each result from the existing history, without additional fits.
         for run_id in group_summary["run_id"]:
             _save_group_plots(
                 group_summary.loc[group_summary["run_id"] == run_id],
@@ -386,7 +382,6 @@ def run_tests(
 
 
 def build_test_groups() -> dict[str, dict[str, RunOverrides]]:
-    """The agreed classroom scenarios; random cases each repeat seeds 0–4."""
     groups = {"Learning rate": {
         f"alfa={alfa:g}": {"alfa": alfa} for alfa in (0.001, 0.01, 0.1, 1.0)
     }}
