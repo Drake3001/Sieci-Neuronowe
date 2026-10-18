@@ -7,6 +7,10 @@ from pathlib import Path
 def main() -> None:
     parser = argparse.ArgumentParser(description="Clear plot directories.")
     parser.add_argument(
+        "plots_directory", nargs="?", type=Path,
+        help="Path to the plots directory (alternative to --plots-path).",
+    )
+    parser.add_argument(
         "-a",
         "--all",
         action="store_true",
@@ -20,8 +24,10 @@ def main() -> None:
         help="Path to the plots directory (defaults to ../plots relative to this script).",
     )
     args = parser.parse_args()
+    if args.plots_directory is not None and args.plots_path is not None:
+        parser.error("Provide either a positional plots directory or --plots-path, not both.")
 
-    plots_path = args.plots_path
+    plots_path = args.plots_directory if args.plots_directory is not None else args.plots_path
     if plots_path is None:
         plots_path = Path(__file__).resolve().parent.parent / "plots"
 
