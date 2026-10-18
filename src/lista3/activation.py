@@ -1,0 +1,21 @@
+from abc import ABC, abstractmethod
+import numpy as np
+
+class BaseActivation(ABC):
+
+    @abstractmethod
+    def forward(self, x: np.ndarray) -> np.ndarray:
+        pass
+
+    @abstractmethod
+    def backward(self, derivative_y: np.ndarray) -> np.ndarray:
+        pass
+
+class Relu(BaseActivation):
+
+    def forward(self, x):
+        self.cache_x = x
+        return np.maximum(0, x)
+
+    def backward(self, derivative_y):
+        return derivative_y * (self.cache_x > 0) 
