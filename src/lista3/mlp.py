@@ -4,12 +4,6 @@ from .layer import Layer
 
 
 class MLP:
-    """Full-batch gradient descent using single-sample layers.
-
-    Samples are columns. Loss derivatives passed to backward must not already
-    be averaged over samples: backward applies that averaging itself.
-    """
-
     def __init__(self, layers: list[Layer]):
         if not layers:
             raise ValueError("MLP requires at least one layer")
@@ -31,7 +25,6 @@ class MLP:
         return x
 
     def forward(self, X: np.ndarray) -> np.ndarray:
-        """Return predictions of shape (output_neurons, sample_count)."""
         self._batch_x = None
         self._gradients_ready = False
         X = np.asarray(X, dtype=float)
@@ -48,12 +41,6 @@ class MLP:
         return predictions
 
     def backward(self, derivative_y: np.ndarray) -> np.ndarray:
-        """Store mean parameter gradients and return mean-loss input gradients.
-
-        derivative_y[:, i] is the derivative of sample i's loss, without
-        division by sample_count. Each layer's get_grad() exposes the resulting
-        averaged gradients after this call.
-        """
         self._gradients_ready = False
         if self._batch_x is None:
             raise RuntimeError("Call forward before backward")
@@ -66,7 +53,6 @@ class MLP:
         bias_sums = [np.zeros_like(layer.biases, dtype=float) for layer in self.layers]
         derivative_x = np.empty_like(self._batch_x)
         for i in range(sample_count):
-            # Layer and activation caches only retain the latest sample.
             self._forward_sample(self._batch_x[:, i:i + 1])
             gradient = derivative_y[:, i:i + 1]
             for j in reversed(range(len(self.layers))):
@@ -84,7 +70,6 @@ class MLP:
         return derivative_x
 
     def step(self, learning_rate: float) -> None:
-        """Apply one full-batch update, consuming the stored gradients."""
         if not np.isscalar(learning_rate) or not np.isfinite(learning_rate) or learning_rate <= 0:
             raise ValueError("learning_rate must be a finite positive scalar")
         if not self._gradients_ready:

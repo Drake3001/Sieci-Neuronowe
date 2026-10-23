@@ -18,4 +18,12 @@ class Relu(BaseActivation):
         return np.maximum(0, x)
 
     def backward(self, derivative_y):
-        return derivative_y * (self.cache_x > 0) 
+        return derivative_y * (self.cache_x > 0)
+
+
+class Identity(BaseActivation):
+    def forward(self, x: np.ndarray) -> np.ndarray:
+        return x
+
+    def backward(self, derivative_y: np.ndarray) -> np.ndarray:
+        return derivative_y

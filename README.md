@@ -1,4 +1,24 @@
-# Barploty z zapisanych wyników
+# Sieci neuronowe
+
+## Lista 3 — pojedynczy eksperyment MLP
+
+```bash
+PYTHONPATH=src .venv/bin/python -m lista3.run_test --epochs 2000
+```
+
+Sieć `d → d → 1` używa ReLU w warstwie ukrytej i wyjścia liniowego.
+Strata wykorzystuje `sigmoid` i `cost` z listy 2, a przygotowanie Heart Disease
+korzysta z podziału i pipeline'u listy 1 (dopasowanie tylko na treningu).
+Wagi: `N(0, 0.01²)`, biasy: zero, seed: 0, learning rate: 0.01, full-batch.
+Gradient straty to `sigmoid(z) - y`; dla skrajnych predykcji koszt jest obcinany
+tak samo jak w liście 2, a gradient pozostaje gradientem kosztu logistycznego.
+
+Metryki końcowe są wypisywane w konsoli. `history.csv` i `summary.csv` trafiają
+do osobnego katalogu w `reports/lista3/`. Opcja `--output-dir DIR` zmienia
+katalog nadrzędny wyników. Pobranie Heart Disease wymaga dostępu do UCI.
+Po instalacji pakietu dostępna jest także komenda `lista3_tests`.
+
+## Lista 2 — zapisane wyniki
 
 ```bash
 PYTHONPATH=src .venv/bin/python -m lista2.summary_barplots path/to/summary.csv
