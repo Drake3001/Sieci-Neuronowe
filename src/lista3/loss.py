@@ -24,6 +24,7 @@ class BCEWithLogits:
         return float(np.mean(cost(probabilities, targets)))
 
     def backward(self) -> np.ndarray:
+        """Return per-sample derivatives; MLP.backward averages over the batch."""
         if self._gradient is None:
             raise RuntimeError("Call forward before backward")
         return self._gradient.copy()

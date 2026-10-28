@@ -13,6 +13,13 @@ Wagi: `N(0, 0.01²)`, biasy: zero, seed: 0, learning rate: 0.01, full-batch.
 Gradient straty to `sigmoid(z) - y`; dla skrajnych predykcji koszt jest obcinany
 tak samo jak w liście 2, a gradient pozostaje gradientem kosztu logistycznego.
 
+Każda warstwa przyjmuje jedną instancję aktywacji, np. `activation=Relu()`.
+Próbki są kolumnami macierzy `(liczba_cech, liczba_próbek)`; `forward`
+i `backward` liczą cały batch macierzowo, bez pętli po próbkach i neuronach.
+Każda warstwa zachowuje cache z `forward`, więc `backward` nie powtarza
+przejścia w przód. Gradienty są uśredniane raz, na wejściu do `MLP.backward`.
+Instancje aktywacji muszą być osobne dla każdej warstwy ze względu na cache.
+
 Metryki końcowe są wypisywane w konsoli. `history.csv` i `summary.csv` trafiają
 do osobnego katalogu w `reports/lista3/`. Opcja `--output-dir DIR` zmienia
 katalog nadrzędny wyników. Pobranie Heart Disease wymaga dostępu do UCI.

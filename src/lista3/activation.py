@@ -14,11 +14,11 @@ class BaseActivation(ABC):
 class Relu(BaseActivation):
 
     def forward(self, x):
-        self.cache_x = x
+        self.positive_mask = x > 0
         return np.maximum(0, x)
 
     def backward(self, derivative_y):
-        return derivative_y * (self.cache_x > 0)
+        return derivative_y * self.positive_mask
 
 
 class Identity(BaseActivation):

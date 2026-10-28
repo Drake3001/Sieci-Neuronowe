@@ -41,9 +41,9 @@ def _build_model(feature_count):
         Layer(feature_count, feature_count,
               generator.normal(0, 0.01, (feature_count, feature_count)),
               np.zeros((feature_count, 1)),
-              [Relu() for _ in range(feature_count)]),
+              Relu()),
         Layer(1, feature_count, generator.normal(0, 0.01, (1, feature_count)),
-              np.zeros((1, 1)), [Identity()]),
+              np.zeros((1, 1)), Identity()),
     ])
 
 

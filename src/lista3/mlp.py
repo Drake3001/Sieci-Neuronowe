@@ -12,62 +12,42 @@ class MLP:
         for index, layer in enumerate(self.layers):
             if index and self.layers[index - 1].neuron_ct != layer.feature_ct:
                 raise ValueError("Adjacent layer dimensions must match")
-            for activation in layer.activations:
-                if id(activation) in activation_ids:
-                    raise ValueError("Each neuron requires its own activation instance")
-                activation_ids.add(id(activation))
-        self._batch_x = None
+            if id(layer.activation) in activation_ids:
+                raise ValueError("Each layer requires its own activation instance")
+            activation_ids.add(id(layer.activation))
+        self._sample_count = None
         self._gradients_ready = False
 
-    def _forward_sample(self, x: np.ndarray) -> np.ndarray:
-        for layer in self.layers:
-            x = layer.forward(x)
-        return x
-
     def forward(self, X: np.ndarray) -> np.ndarray:
-        self._batch_x = None
+        self._sample_count = None
         self._gradients_ready = False
         X = np.asarray(X, dtype=float)
         if X.ndim != 2 or X.shape[0] != self.layers[0].feature_ct:
             raise ValueError("X must have shape (input_features, sample_count)")
         if X.shape[1] == 0:
             raise ValueError("X must contain at least one sample")
-        batch_x = X.copy()
-        predictions = np.concatenate(
-            [self._forward_sample(batch_x[:, i:i + 1]) for i in range(X.shape[1])],
-            axis=1,
-        )
-        self._batch_x = batch_x
-        return predictions
+        sample_count = X.shape[1]
+        for layer in self.layers:
+            X = layer.forward(X)
+        self._sample_count = sample_count
+        return X
 
     def backward(self, derivative_y: np.ndarray) -> np.ndarray:
         self._gradients_ready = False
-        if self._batch_x is None:
+        if self._sample_count is None:
             raise RuntimeError("Call forward before backward")
         derivative_y = np.asarray(derivative_y, dtype=float)
-        sample_count = self._batch_x.shape[1]
+        sample_count = self._sample_count
         if derivative_y.shape != (self.layers[-1].neuron_ct, sample_count):
             raise ValueError("Loss derivatives must match the prediction shape")
 
-        weight_sums = [np.zeros_like(layer.weights, dtype=float) for layer in self.layers]
-        bias_sums = [np.zeros_like(layer.biases, dtype=float) for layer in self.layers]
-        derivative_x = np.empty_like(self._batch_x)
-        for i in range(sample_count):
-            self._forward_sample(self._batch_x[:, i:i + 1])
-            gradient = derivative_y[:, i:i + 1]
-            for j in reversed(range(len(self.layers))):
-                layer = self.layers[j]
-                gradient = layer.backward(gradient)
-                grad_weights, grad_biases = layer.get_grad()
-                weight_sums[j] += grad_weights
-                bias_sums[j] += grad_biases
-            derivative_x[:, i:i + 1] = gradient / sample_count
-
-        for layer, weights, biases in zip(self.layers, weight_sums, bias_sums):
-            layer.grad_weights = weights / sample_count
-            layer.grad_biases = biases / sample_count
+        # BCEWithLogits supplies per-sample derivatives. Average exactly once
+        # to differentiate the mean loss, then propagate through all layers.
+        gradient = derivative_y / sample_count
+        for layer in reversed(self.layers):
+            gradient = layer.backward(gradient)
         self._gradients_ready = True
-        return derivative_x
+        return gradient
 
     def step(self, learning_rate: float) -> None:
         if not np.isscalar(learning_rate) or not np.isfinite(learning_rate) or learning_rate <= 0:
@@ -78,4 +58,4 @@ class MLP:
             layer.weights = layer.weights - learning_rate * layer.grad_weights
             layer.biases = layer.biases - learning_rate * layer.grad_biases
         self._gradients_ready = False
-        self._batch_x = None
+        self._sample_count = None
