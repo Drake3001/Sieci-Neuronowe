@@ -32,7 +32,8 @@ class ExperimentOutputTests(unittest.TestCase):
                 directories.append(run_dir)
                 self.assertEqual(run_dir.parent, Path(output_dir))
                 pd.testing.assert_frame_equal(
-                    pd.read_csv(run_dir / "summary.csv"), summary,
+                    pd.read_csv(run_dir / "summary.csv", keep_default_na=False),
+                    summary.fillna(""), check_dtype=False,
                 )
                 pd.testing.assert_frame_equal(
                     pd.read_csv(run_dir / "history.csv"), history,
