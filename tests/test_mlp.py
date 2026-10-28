@@ -2,10 +2,7 @@ import unittest
 
 import numpy as np
 
-from lista3.activation import Identity, Relu
-from lista3.layer import Layer
-from lista3.loss import BCEWithLogits
-from lista3.mlp import MLP
+from lista3.nn import BCEWithLogits, Identity, Layer, MLP, Relu
 
 
 def build_model(widths):

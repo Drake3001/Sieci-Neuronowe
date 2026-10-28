@@ -1,3 +1,5 @@
+"""Sequential MLP with vectorized forward and backward passes."""
+
 import numpy as np
 
 from .layer import Layer

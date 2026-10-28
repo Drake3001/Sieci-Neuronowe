@@ -1,3 +1,5 @@
+"""Dense layer operations for a batch of column-oriented samples."""
+
 import numpy as np
 
 from .activation import BaseActivation

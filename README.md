@@ -20,10 +20,27 @@ Każda warstwa zachowuje cache z `forward`, więc `backward` nie powtarza
 przejścia w przód. Gradienty są uśredniane raz, na wejściu do `MLP.backward`.
 Instancje aktywacji muszą być osobne dla każdej warstwy ze względu na cache.
 
-Metryki końcowe są wypisywane w konsoli. `history.csv` i `summary.csv` trafiają
-do osobnego katalogu w `reports/lista3/`. Opcja `--output-dir DIR` zmienia
+Metryki końcowe są wypisywane w konsoli. `history.csv`, `summary.csv` oraz
+`plots/training_loss.png` trafiają do osobnego katalogu w `reports/lista3/`.
+Zapis CSV wykorzystuje `DataFrameManager` z listy 2, a zapis wykresu jego
+odziedziczoną metodę `PlotManager.save_plot` z listy 1.
+Opcja `--output-dir DIR` zmienia
 katalog nadrzędny wyników. Pobranie Heart Disease wymaga dostępu do UCI.
 Po instalacji pakietu dostępna jest także komenda `lista3_tests`.
+
+Organizacja modułu:
+
+```text
+lista3/
+├── nn/                  # MLP, warstwa, aktywacje i funkcja kosztu
+├── experiments/
+│   ├── data.py          # przygotowanie Heart Disease
+│   ├── run.py           # budowa modelu, trening, ewaluacja i zapis wyników
+│   └── plots.py         # wykres historii uczenia
+└── run_test.py          # punkt wejścia CLI
+```
+
+Klasy sieci importujemy np. przez `from lista3.nn import MLP, Layer, Relu`.
 
 ## Lista 2 — zapisane wyniki
 
