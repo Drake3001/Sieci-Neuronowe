@@ -20,10 +20,58 @@ MLP używa ReLU w warstwach ukrytych i wyjścia liniowego.
 | `models_normalized` | MLP `[d]` i regresja logistyczna; dane standaryzowane |
 | `models_raw` | MLP `[d]` i regresja logistyczna; dane niestandaryzowane |
 
-Obecnie w `build_test_groups()` aktywna jest tylko grupa `depth`: sześć
+Domyślne `test_case1` korzysta z `build_test_groups()`, gdzie aktywna jest tylko grupa `depth`: sześć
 konfiguracji o niezmienionych ustawieniach. Pozostałe grupy są zakomentowane.
 Wspólne konfiguracje aktywnych grup są trenowane raz i wykorzystywane ponownie.
 Regresja pojawia się wyłącznie po włączeniu odpowiednich grup porównania modeli.
+
+### test_case2 — batchowanie, inicjalizacja i optymalizator
+
+```bash
+PYTHONPATH=src .venv/bin/python -m lista3.run_test --test-case test_case2
+```
+
+Drugi przypadek korzysta z tego samego runnera, preprocessingu i zapisu wyników.
+Wspólny baseline jest zgodny z pierwszym eksperymentem: normalne wagi z
+odchyleniem `0.01`, zerowe biasy, full-batch GD, learning rate `0.01`, seed `0`,
+dane standaryzowane. Domyślny budżet wynosi 10 000 epok.
+
+| Grupa | Zmieniany czynnik | Pozostałe ustawienia |
+|---|---|---|
+| `batching` | cały trening, pojedyncze próbki, mini-batch 32 | normalne `std=0.01`, GD |
+| `initialization` | normalne `std=0.01`, `std=1`, He, normalne `std=10` | full-batch GD |
+| `optimizer` | GD, Adam | normalne `std=0.01`, full-batch |
+
+Baseline jest liczony raz i współdzielony pomiędzy grupami: łącznie siedem
+unikalnych konfiguracji. Każda grupa zmienia tylko jeden czynnik. Porównanie
+inicjalizacji dotyczy wyłącznie warstw ukrytych; wyjście we wszystkich
+wariantach ma normalne wagi z odchyleniem `0.01`. Adam zachowuje learning rate
+`0.01` oraz domyślne `beta1=0.9`, `beta2=0.999`, `epsilon=1e-8`.
+SGD i mini-batch tasują próbki w każdej epoce. Duże odchylenie `10` nie oznacza
+automatycznie statusu `failed`: zapisujemy również skończone, słabe wyniki.
+
+Domyślnie jest jedna warstwa ukryta szerokości `d`. Liczbę warstw ustawiamy
+w deklaracji w `src/lista3/experiments/test_cases/__init__.py`:
+
+```python
+"test_case2": partial(build_test_case2, hidden_layer_count=1),
+```
+
+Każda warstwa ukryta ma szerokość `d`. `test_case1` pozostaje niezależne od tej
+deklaracji; bez `--test-case` nadal uruchamia się pierwszy przypadek.
+
+Wyniki drugiego przypadku trafiają do unikalnego katalogu pod
+`src/lista3/results/test_case2/`. `--output-dir DIR` zastępuje katalog nadrzędny
+bez dodawania podkatalogu `test_case2`. Standardowe opcje `--epochs`, `--seed`
+i `--metric-interval` działają dla obu przypadków.
+
+Oprócz standardowych ośmiu wykresów grupy powstają `dashboard_updates.png`
+oraz cztery osobne krzywe z przyrostkiem `_updates.png`, o osi X oznaczającej
+liczbę aktualizacji parametrów. Razem z indywidualnymi planszami daje to
+46 PNG. Historie CSV zawierają `updates_completed`; podsumowania drugiego
+przypadku zapisują również nazwę przypadku, liczbę warstw i krótkie etykiety.
+Wykresy zachowują rzeczywiste końce krzywych: równy budżet epok nie oznacza
+równej liczby aktualizacji. Nie przycinamy przebiegów do wspólnego budżetu.
 
 Przygotowanie danych korzysta z `split_data()` i `get_pipeline()` listy 1.
 Stratyfikowany podział 80/20 (`random_state=42`) jest wykonywany raz dla całego
@@ -49,7 +97,9 @@ Instancje aktywacji muszą być osobne dla każdej warstwy ze względu na cache.
 
 - `initialization=InitializationConfig(method="normal", std=0.01)`:
   `method="he"` ustawia odchylenie `sqrt(2 / fan_in)` dla każdej warstwy
-  ukrytej z ReLU. Liniowe wyjście zachowuje odchylenie `std`; biasy są zerowe.
+  ukrytej z ReLU. Liniowe wyjście zachowuje odchylenie `std`; opcjonalne
+  `output_std` nadpisuje tylko odchylenie wyjścia. Domyślne `output_std=None`
+  zachowuje wcześniejsze działanie. Biasy są zerowe.
 - `optimizer=OptimizerConfig(method="gd", learning_rate=0.01)`:
   `method="adam"` włącza Adam z `beta1=0.9`, `beta2=0.999`, `epsilon=1e-8`.
   Współczynniki można nadpisać w konfiguracji. Learning rate nie zmienia się
@@ -70,8 +120,8 @@ from lista3.experiments.config import (
 )
 ```
 
-Są to opcje konfiguracyjne, bez nowych flag CLI i bez nowych przypadków
-eksperymentalnych. Domyślnie nadal działa normalna inicjalizacja z odchyleniem
+Parametry inicjalizacji, optymalizatora i batchowania wybieramy w konfiguracji
+Python. Flaga `--test-case` wybiera gotowy przypadek. Domyślnie nadal działa normalna inicjalizacja z odchyleniem
 `0.01` i full-batch GD. Nowe funkcje dotyczą wyłącznie MLP; próba ustawienia
 ich dla regresji logistycznej zgłasza błąd.
 
@@ -119,13 +169,15 @@ z listy 1. Niefinitywne parametry, predykcje lub straty zatrzymują dany przebie
 zachowując skończoną historię; inne konfiguracje nadal są wykonywane. Przebieg
 nieudany ma status `failed`, opis błędu i brak końcowych metryk testowych.
 `training_seconds` obejmuje trening oraz pomiary metryk, bez zapisu i wykresów.
-Podsumowanie zapisuje również metodę inicjalizacji i rzeczywiste odchylenia
+Podsumowanie zapisuje również metodę inicjalizacji, odchylenie wyjścia
+(`output_initialization_std`) i rzeczywiste odchylenia
 poszczególnych warstw (`layer_initialization_stds`), optymalizator i jego
 parametry, żądany i efektywny batch size, efektywne tasowanie, liczbę
 aktualizacji na epokę i wykonanych aktualizacji. Dla He pojedyncze
 `initialization_std` jest puste, ponieważ warstwy mają różne odchylenia.
 
-Opcje: `--epochs N`, `--seed N`, `--metric-interval N` i `--output-dir DIR`.
+Opcje: `--test-case {test_case1,test_case2}`, `--epochs N`, `--seed N`,
+`--metric-interval N` i `--output-dir DIR`.
 Pobranie Heart Disease wymaga dostępu do UCI. Po instalacji pakietu dostępna
 jest także komenda `lista3_tests`. Dotychczasowy pojedynczy eksperyment można
 wykonać przez `from lista3.run_test import run_test; run_test(epoch_count=2000)`.
@@ -144,7 +196,8 @@ lista3/
 │   ├── config.py        # przypadki i grupy eksperymentów
 │   ├── training.py      # budowa modeli, trening i wspólna ewaluacja
 │   ├── run.py           # deduplikacja, uruchamianie i zapis wyników
-│   └── plots.py         # wykresy grup i pojedynczych przebiegów
+│   ├── plots.py         # wykresy grup i pojedynczych przebiegów
+│   └── test_cases/      # rejestr przypadków i deklaracja test_case2
 └── run_test.py          # punkt wejścia CLI
 ```
 

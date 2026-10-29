@@ -21,10 +21,13 @@ INITIALIZATION_STD = 0.01
 def initialization_stds(feature_count: int, hidden_widths: tuple[int, ...],
                         initialization: InitializationConfig) -> list[float]:
     widths = (feature_count, *hidden_widths, 1)
-    return [float(np.sqrt(2 / inputs))
+    stds = [float(np.sqrt(2 / inputs))
             if initialization.method == "he" and index < len(hidden_widths)
             else initialization.std
             for index, inputs in enumerate(widths[:-1])]
+    if initialization.output_std is not None:
+        stds[-1] = initialization.output_std
+    return stds
 
 
 def build_model(feature_count: int, hidden_widths: tuple[int, ...], seed: int = 0, *,
@@ -86,10 +89,12 @@ def train_experiment(
 
     def record(epoch, training_loss, test_probabilities):
         _require_finite(training_loss)
-        loss_rows.append({"epoch": epoch, "training_loss": training_loss})
+        observation = {"epoch": epoch, "training_loss": training_loss,
+                       "updates_completed": updates_completed}
+        loss_rows.append(observation)
         if checkpoint(epoch):
             metrics = evaluate(test_probabilities(), y_test)
-            metric_rows.append({"epoch": epoch, "training_loss": training_loss, **metrics})
+            metric_rows.append({**observation, **metrics})
 
     widths = (feature_count, *config.hidden_widths, 1)
     parameter_count = sum((inputs + 1) * outputs
@@ -158,8 +163,8 @@ def train_experiment(
                         _require_finite(weights @ x_test + bias)
                         return predict(weights, x_test, bias).reshape(1, -1)
 
-                    record(epoch, training_loss, test_probabilities)
                     updates_completed = epoch
+                    record(epoch, training_loss, test_probabilities)
                     attempted_epoch = epoch + 1
 
                 run_reg_log(
@@ -170,11 +175,11 @@ def train_experiment(
     except FloatingPointError as exc:
         status, error = "failed", str(exc)
 
-    metric_columns = ["epoch", "training_loss", "evaluation_loss", "accuracy",
-                      "precision", "recall", "f1"]
+    evaluation_columns = ["evaluation_loss", "accuracy", "precision", "recall", "f1"]
+    metric_columns = ["epoch", "training_loss", *evaluation_columns, "updates_completed"]
     history = pd.DataFrame(metric_rows, columns=metric_columns)
-    losses = pd.DataFrame(loss_rows, columns=["epoch", "training_loss"])
-    final_metrics = {key: np.nan for key in metric_columns[2:]}
+    losses = pd.DataFrame(loss_rows, columns=["epoch", "training_loss", "updates_completed"])
+    final_metrics = {key: np.nan for key in evaluation_columns}
     if status == "completed":
         final_metrics.update({key: metric_rows[-1][key] for key in final_metrics})
     summary = {
@@ -187,6 +192,9 @@ def train_experiment(
         "initialization": config.initialization.method,
         "initialization_std": (config.initialization.std
                                if config.initialization.method == "normal" else None),
+        "output_initialization_std": (config.initialization.output_std
+                                      if config.initialization.output_std is not None
+                                      else config.initialization.std),
         "layer_initialization_stds": json.dumps(initialization_stds(
             feature_count, config.hidden_widths, config.initialization)),
         "initial_bias": 0.0, "learning_rate": config.optimizer.learning_rate,

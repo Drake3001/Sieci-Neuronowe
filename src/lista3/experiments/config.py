@@ -9,12 +9,18 @@ from typing import Literal
 class InitializationConfig:
     method: Literal["normal", "he"] = "normal"
     std: float = 0.01
+    output_std: float | None = None
 
     def __post_init__(self):
         if self.method not in {"normal", "he"}:
             raise ValueError("initialization method must be 'normal' or 'he'")
         if isinstance(self.std, bool) or not math.isfinite(self.std) or self.std <= 0:
             raise ValueError("initialization std must be finite and positive")
+        if self.output_std is not None and (
+            isinstance(self.output_std, bool) or not math.isfinite(self.output_std)
+            or self.output_std <= 0
+        ):
+            raise ValueError("output_std must be None or finite and positive")
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,8 @@ class ExperimentConfig:
         details = []
         if self.initialization != InitializationConfig():
             details.append(f"init={self.initialization.method}, std={self.initialization.std:g}")
+            if self.initialization.output_std is not None:
+                details.append(f"output_std={self.initialization.output_std:g}")
         if self.optimizer != OptimizerConfig():
             optimizer = self.optimizer
             details.append(f"{optimizer.method}, lr={optimizer.learning_rate:g}")
@@ -106,12 +114,12 @@ def build_test_groups(feature_count: int) -> dict[str, tuple[ExperimentConfig, .
     baseline = ExperimentConfig(hidden_widths=(d,))
     raw = ExperimentConfig(hidden_widths=(d,), normalized=False)
     return {
-        # "width": (ExperimentConfig(hidden_widths=(max(1, d // 4),)), baseline,
-                #   ExperimentConfig(hidden_widths=(4 * d,))),
-        # "normalization": (baseline, raw),
+        "width": (ExperimentConfig(hidden_widths=(max(1, d // 4),)), baseline,
+                  ExperimentConfig(hidden_widths=(4 * d,))),
+        "normalization": (baseline, raw),
         "depth": (baseline, ExperimentConfig(hidden_widths=(d, d),),ExperimentConfig(hidden_widths=(d,)*3),
                   ExperimentConfig(hidden_widths=(d,)*4),
                   ExperimentConfig(hidden_widths=(d,)*5), ExperimentConfig(hidden_widths=(d,)*10)),
-        # "models_normalized": (baseline, ExperimentConfig(model_type="logistic")),
-        # "models_raw": (raw, ExperimentConfig(model_type="logistic", normalized=False)),
+        "models_normalized": (baseline, ExperimentConfig(model_type="logistic")),
+        "models_raw": (raw, ExperimentConfig(model_type="logistic", normalized=False)),
     }

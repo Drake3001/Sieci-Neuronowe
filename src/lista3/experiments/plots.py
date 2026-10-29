@@ -14,28 +14,31 @@ GROUP_TITLES = {
     "width": "Hidden layer width", "normalization": "Feature standardization",
     "depth": "Hidden layer count", "models_normalized": "Models: standardized data",
     "models_raw": "Models: raw data",
+    "batching": "Batching", "initialization": "Hidden weight initialization",
+    "optimizer": "Optimizer",
 }
 
 
-def _draw_curves(ax, metric, summary, history, losses, colors):
+def _draw_curves(ax, metric, summary, history, losses, colors, *, x="epoch"):
     source = losses if metric == "training_loss" else history
     for row in summary.itertuples():
         selected = source.loc[source["run_id"] == row.run_id]
-        label = row.run_name + (" [failed]" if row.status == "failed" else "")
-        ax.plot(selected["epoch"], selected[metric], label=label,
+        label = getattr(row, "plot_label", row.run_name)
+        label += " [failed]" if row.status == "failed" else ""
+        ax.plot(selected[x], selected[metric], label=label,
                 color=colors[row.run_id],
                 linestyle="--" if row.model_type == "logistic" else "-",
                 marker="o" if len(selected) == 1 else None)
-    ax.set(xlabel="Epoch", ylabel=METRICS[metric])
+    ax.set(xlabel="Epoch" if x == "epoch" else "Parameter updates", ylabel=METRICS[metric])
     if metric != "training_loss":
         ax.set_ylim(0, 1)
     ax.grid(alpha=0.3)
 
 
-def _save_dashboard(summary, history, losses, manager, filename, title, colors):
+def _save_dashboard(summary, history, losses, manager, filename, title, colors, *, x="epoch"):
     fig, axes = plt.subplots(2, 2, figsize=(13, 9))
     for ax, metric in zip(axes.flat, METRICS):
-        _draw_curves(ax, metric, summary, history, losses, colors)
+        _draw_curves(ax, metric, summary, history, losses, colors, x=x)
         ax.set_title(METRICS[metric])
     handles, labels = axes.flat[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=1, fontsize=9)
@@ -44,7 +47,7 @@ def _save_dashboard(summary, history, losses, manager, filename, title, colors):
     return manager.save_plot(fig, filename)
 
 
-def save_group_plots(group_id, summary, history, losses, manager, colors):
+def save_group_plots(group_id, summary, history, losses, manager, colors, *, include_updates=False):
     """Dashboard, separate curves and final bars for one controlled group."""
     title = GROUP_TITLES.get(group_id, group_id)
     folder = f"groups/{group_id}/plots"
@@ -66,13 +69,27 @@ def save_group_plots(group_id, summary, history, losses, manager, colors):
                 ax.bar_label(bars, labels=[f"{value:.3f}"], padding=4)
             else:
                 ax.text(index, 0.05, "failed", ha="center")
-        labels = [name.replace(", ", "\n") for name in summary["run_name"]]
+        label_column = "plot_label" if "plot_label" in summary else "run_name"
+        labels = [name.replace(" | ", "\n").replace(", ", "\n")
+                  for name in summary[label_column]]
         ax.set_xticks(range(len(summary)), labels)
         ax.set(title=f"{title}: final {METRICS[metric]}",
                ylabel=METRICS[metric], ylim=(0, 1.08))
         ax.grid(axis="y", alpha=0.3)
         fig.tight_layout()
         paths.append(manager.save_plot(fig, f"{folder}/final_{metric}"))
+    if include_updates:
+        paths.append(_save_dashboard(
+            summary, history, losses, manager, f"{folder}/dashboard_updates",
+            f"{title}: parameter updates", colors, x="updates_completed",
+        ))
+        for metric in METRICS:
+            fig, ax = plt.subplots(figsize=(10, 6))
+            _draw_curves(ax, metric, summary, history, losses, colors, x="updates_completed")
+            ax.set_title(f"{title}: {METRICS[metric]} by parameter updates")
+            ax.legend(fontsize=9)
+            fig.tight_layout()
+            paths.append(manager.save_plot(fig, f"{folder}/{metric}_updates"))
     return paths
 
 
@@ -80,7 +97,7 @@ def save_run_dashboard(summary, history, losses, manager, colors):
     row = summary.iloc[0]
     return _save_dashboard(
         summary, history, losses, manager, f"runs/{row['run_id']}/dashboard",
-        row["run_name"] + (" [failed]" if row["status"] == "failed" else ""), colors,
+        row.get("plot_label", row["run_name"]) + (" [failed]" if row["status"] == "failed" else ""), colors,
     )
 
 
