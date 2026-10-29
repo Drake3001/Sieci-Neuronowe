@@ -91,9 +91,10 @@ class TrainingTests(unittest.TestCase):
 class SuiteTests(unittest.TestCase):
     def test_groups_deduplication_reports_and_checkpoints(self):
         groups = build_test_groups(4)
-        self.assertEqual(list(groups), ["width", "normalization", "depth",
-                                         "models_normalized", "models_raw"])
-        self.assertEqual(len(set(config for group in groups.values() for config in group)), 8)
+        self.assertEqual(list(groups), ["depth"])
+        self.assertEqual([len(config.hidden_widths) for config in groups["depth"]],
+                         [1, 2, 3, 4, 5, 10])
+        self.assertEqual(len(set(config for group in groups.values() for config in group)), 6)
         data = synthetic_data()
         figures_before = plt.get_fignums()
         with TemporaryDirectory() as output_dir, patch(
@@ -105,16 +106,16 @@ class SuiteTests(unittest.TestCase):
         ) as logistic, redirect_stdout(StringIO()):
             summary, history, directory = run_tests(epoch_count=23, output_dir=output_dir)
             prepare.assert_called_once_with()
-            self.assertEqual(train.call_count, 8)
-            self.assertEqual(logistic.call_count, 2)
-            self.assertEqual(len(summary), 8)
+            self.assertEqual(train.call_count, 6)
+            self.assertEqual(logistic.call_count, 0)
+            self.assertEqual(len(summary), 6)
             self.assertTrue((summary["status"] == "completed").all())
             self.assertTrue((summary["completed_epochs"] == 23).all())
             self.assertTrue((summary["seed"] == 0).all())
-            self.assertEqual(len(history), 8 * 4)
+            self.assertEqual(len(history), 6 * 4)
             losses = pd.read_csv(directory / "loss_history.csv")
-            self.assertEqual(len(losses), 8 * 24)
-            self.assertEqual(len(list(directory.rglob("*.png"))), 5 * 8 + 8)
+            self.assertEqual(len(losses), 6 * 24)
+            self.assertEqual(len(list(directory.rglob("*.png"))), 8 + 6)
             for name, configs in groups.items():
                 group = pd.read_csv(directory / "groups" / name / "summary.csv")
                 self.assertEqual(len(group), len(configs))
@@ -138,9 +139,9 @@ class SuiteTests(unittest.TestCase):
         original_step = model.step
         steps = 0
 
-        def fail_on_second_step(learning_rate):
+        def fail_on_second_step(learning_rate, *, optimizer=None):
             nonlocal steps
-            original_step(learning_rate)
+            original_step(learning_rate, optimizer=optimizer)
             steps += 1
             if steps == 2:
                 model.layers[0].weights[0, 0] = np.inf

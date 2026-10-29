@@ -3,6 +3,7 @@
 import numpy as np
 
 from .layer import Layer
+from .optimizers import GradientDescent, Optimizer
 
 
 class MLP:
@@ -51,13 +52,14 @@ class MLP:
         self._gradients_ready = True
         return gradient
 
-    def step(self, learning_rate: float) -> None:
+    def step(self, learning_rate: float, *, optimizer: Optimizer | None = None) -> None:
         if not np.isscalar(learning_rate) or not np.isfinite(learning_rate) or learning_rate <= 0:
             raise ValueError("learning_rate must be a finite positive scalar")
         if not self._gradients_ready:
             raise RuntimeError("Call backward before each step")
-        for layer in self.layers:
-            layer.weights = layer.weights - learning_rate * layer.grad_weights
-            layer.biases = layer.biases - learning_rate * layer.grad_biases
+        if optimizer is not None and not isinstance(optimizer, Optimizer):
+            raise ValueError("optimizer must be an Optimizer instance")
+        updater = optimizer if optimizer is not None else GradientDescent()
+        updater.step(self.layers, learning_rate)
         self._gradients_ready = False
         self._sample_count = None

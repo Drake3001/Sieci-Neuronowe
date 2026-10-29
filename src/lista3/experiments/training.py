@@ -8,9 +8,9 @@ import pandas as pd
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support
 
 from lista2.reg_log import cost, predict, run_reg_log, sigmoid
-from lista3.nn import BCEWithLogits, Identity, Layer, MLP, Relu
+from lista3.nn import Adam, BCEWithLogits, GradientDescent, Identity, Layer, MLP, Relu
 
-from .config import ExperimentConfig
+from .config import ExperimentConfig, InitializationConfig
 from .data import PreparedData
 
 
@@ -18,12 +18,24 @@ LEARNING_RATE = 0.01
 INITIALIZATION_STD = 0.01
 
 
-def build_model(feature_count: int, hidden_widths: tuple[int, ...], seed: int = 0) -> MLP:
+def initialization_stds(feature_count: int, hidden_widths: tuple[int, ...],
+                        initialization: InitializationConfig) -> list[float]:
+    widths = (feature_count, *hidden_widths, 1)
+    return [float(np.sqrt(2 / inputs))
+            if initialization.method == "he" and index < len(hidden_widths)
+            else initialization.std
+            for index, inputs in enumerate(widths[:-1])]
+
+
+def build_model(feature_count: int, hidden_widths: tuple[int, ...], seed: int = 0, *,
+                initialization: InitializationConfig | None = None) -> MLP:
+    initialization = initialization if initialization is not None else InitializationConfig()
     rng = np.random.default_rng(seed)
     widths = (feature_count, *hidden_widths, 1)
+    stds = initialization_stds(feature_count, hidden_widths, initialization)
     return MLP([
         Layer(output_count, input_count,
-              rng.normal(0, INITIALIZATION_STD, (output_count, input_count)),
+              rng.normal(0, stds[index], (output_count, input_count)),
               np.zeros((output_count, 1)),
               Identity() if index == len(widths) - 2 else Relu())
         for index, (input_count, output_count) in enumerate(zip(widths, widths[1:]))
@@ -59,6 +71,12 @@ def train_experiment(
     """
     x_train, x_test, y_train, y_test = data
     feature_count = x_train.shape[0]
+    sample_count = x_train.shape[1]
+    if sample_count == 0:
+        raise ValueError("Training data must contain samples")
+    batch_size = min(config.batch_size or sample_count, sample_count)
+    shuffle = config.shuffle and batch_size < sample_count
+    updates_completed = 0
     loss_rows, metric_rows = [], []
     attempted_epoch = 0
     status, error = "completed", ""
@@ -80,37 +98,57 @@ def train_experiment(
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             if config.model_type == "mlp":
-                model = build_model(feature_count, config.hidden_widths, seed)
+                model = build_model(feature_count, config.hidden_widths, seed,
+                                    initialization=config.initialization)
                 loss = BCEWithLogits()
+                settings = config.optimizer
+                optimizer = (Adam(beta1=settings.beta1, beta2=settings.beta2,
+                                  epsilon=settings.epsilon)
+                             if settings.method == "adam" else GradientDescent())
+                # A separate generator leaves initialization unchanged and gives
+                # every architecture the same sample order for a given seed.
+                batch_rng = np.random.default_rng(seed)
+
+                def require_finite_parameters():
+                    for layer in model.layers:
+                        _require_finite(layer.weights, layer.biases)
 
                 def test_probabilities():
                     logits = model.forward(x_test)
                     _require_finite(logits)
                     return sigmoid(logits)
 
-                for epoch in range(epoch_count + 1):
-                    attempted_epoch = epoch
-                    for layer in model.layers:
-                        _require_finite(layer.weights, layer.biases)
+                def record_epoch(epoch):
+                    require_finite_parameters()
                     logits = model.forward(x_train)
                     _require_finite(logits)
                     training_loss = loss.forward(logits, y_train)
-                    gradient = loss.backward()
                     record(epoch, training_loss, test_probabilities)
-                    if epoch < epoch_count:
-                        attempted_epoch = epoch + 1
-                        if checkpoint(epoch):
-                            # Test evaluation replaces the layer caches. Restore
-                            # training caches before using the saved loss gradient.
-                            model.forward(x_train)
-                        model.backward(gradient)
-                        model.step(LEARNING_RATE)
+
+                record_epoch(0)
+                for epoch in range(1, epoch_count + 1):
+                    attempted_epoch = epoch
+                    indices = batch_rng.permutation(sample_count) if shuffle else None
+                    for start in range(0, sample_count, batch_size):
+                        selection = (indices[start:start + batch_size] if shuffle
+                                     else slice(start, start + batch_size))
+                        batch_x, batch_y = x_train[:, selection], y_train[:, selection]
+                        logits = model.forward(batch_x)
+                        _require_finite(logits)
+                        _require_finite(loss.forward(logits, batch_y))
+                        model.backward(loss.backward())
+                        model.step(settings.learning_rate, optimizer=optimizer)
+                        require_finite_parameters()
+                        updates_completed += 1
+                    # Measure all samples at the final weights of this epoch,
+                    # never average losses collected before different updates.
+                    record_epoch(epoch)
             else:
                 rng = np.random.default_rng(seed)
                 initial_weights = rng.normal(0, INITIALIZATION_STD, feature_count)
 
                 def record_epoch(epoch, weights, bias, training_loss):
-                    nonlocal attempted_epoch
+                    nonlocal attempted_epoch, updates_completed
                     attempted_epoch = epoch
                     _require_finite(weights, bias)
                     # Check logits before sigmoid can conceal infinite values.
@@ -121,6 +159,7 @@ def train_experiment(
                         return predict(weights, x_test, bias).reshape(1, -1)
 
                     record(epoch, training_loss, test_probabilities)
+                    updates_completed = epoch
                     attempted_epoch = epoch + 1
 
                 run_reg_log(
@@ -144,9 +183,20 @@ def train_experiment(
         "hidden_layers": len(config.hidden_widths), "normalized": config.normalized,
         "feature_count": feature_count, "parameter_count": parameter_count,
         "train_samples": x_train.shape[1], "test_samples": x_test.shape[1],
-        "seed": seed, "split_seed": 42, "initialization_std": INITIALIZATION_STD,
-        "initial_bias": 0.0, "learning_rate": LEARNING_RATE,
-        "batch_size": x_train.shape[1], "metric_interval": metric_interval,
+        "seed": seed, "split_seed": 42,
+        "initialization": config.initialization.method,
+        "initialization_std": (config.initialization.std
+                               if config.initialization.method == "normal" else None),
+        "layer_initialization_stds": json.dumps(initialization_stds(
+            feature_count, config.hidden_widths, config.initialization)),
+        "initial_bias": 0.0, "learning_rate": config.optimizer.learning_rate,
+        "optimizer": config.optimizer.method,
+        "beta1": config.optimizer.beta1 if config.optimizer.method == "adam" else None,
+        "beta2": config.optimizer.beta2 if config.optimizer.method == "adam" else None,
+        "epsilon": config.optimizer.epsilon if config.optimizer.method == "adam" else None,
+        "requested_batch_size": config.batch_size, "batch_size": batch_size,
+        "shuffle": shuffle, "updates_per_epoch": (sample_count + batch_size - 1) // batch_size,
+        "updates_completed": updates_completed, "metric_interval": metric_interval,
         "requested_epochs": epoch_count,
         "completed_epochs": loss_rows[-1]["epoch"] if loss_rows else 0,
         "initial_training_loss": loss_rows[0]["training_loss"] if loss_rows else np.nan,
