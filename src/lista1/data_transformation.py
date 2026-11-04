@@ -9,11 +9,11 @@ from ucimlrepo import fetch_ucirepo
 from .utils import get_columns_names
 
 
-def get_pipeline() -> ColumnTransformer:
+def get_pipeline(*, standardize: bool = True) -> ColumnTransformer:
     categorical_columns, numerical_columns = get_columns_names()
     num_pipeline = Pipeline(steps=[
         ('imputer', SimpleImputer(strategy='median')),
-        ('scaler', StandardScaler())
+        ('scaler', StandardScaler() if standardize else 'passthrough')
     ])
     cat_pipeline = Pipeline(steps=[
         ('imputer', SimpleImputer(strategy='most_frequent')),
