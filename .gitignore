@@ -39,6 +39,7 @@ htmlcov/
 nosetests.xml
 coverage.xml
 results/
+data/CIFAR10/
 
 
 # Jupyter Notebook checkpoints

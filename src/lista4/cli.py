@@ -49,10 +49,19 @@ def compare_gradients(data_path: str | None = None, output_dir: str | None = Non
     main(**kwargs)
 
 
+def baseline(epochs: int = 20, batch_size: int = 128, learning_rate: float = .001,
+             seed: int = 0, device: str = 'auto', data_dir: str | None = None,
+             output_dir: str | None = None) -> None:
+    """Train the CIFAR-10 MLP baseline and export the model, metrics and figures."""
+    from .baseline.run_baseline import main
+    main(epochs=epochs, batch_size=batch_size, learning_rate=learning_rate,
+         seed=seed, device=device, data_dir=data_dir, output_dir=output_dir)
+
+
 def main() -> None:
     fire.Fire({"comparison": comparison, "report": report, "depth_seed_check": depth_seed_check,
                "compare_logits": compare_logits, "compare_bce": compare_bce,
-               "compare_gradients": compare_gradients})
+               "compare_gradients": compare_gradients, "baseline": baseline})
 
 
 if __name__ == "__main__":

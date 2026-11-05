@@ -20,7 +20,10 @@ class MetricObject:
     recall: float = 0.0
 
 
-def evaluate(model: nn.Module, dataloader: DataLoader, loss_fn: nn.Module)->MetricObject:
+def evaluate(model: nn.Module, dataloader: DataLoader, loss_fn: nn.Module,
+             task: str = 'binary')->MetricObject:
+    if task not in ('binary', 'multiclass'):
+        raise ValueError("task must be 'binary' or 'multiclass'")
     model.eval()
     all_preds = []
     all_labels = []
@@ -37,7 +40,8 @@ def evaluate(model: nn.Module, dataloader: DataLoader, loss_fn: nn.Module)->Metr
             logits = model(X)
             loss = loss_fn(logits, y)
 
-            predictions = (logits >= 0).long().reshape(-1)
+            predictions = (logits.argmax(dim=1) if task == 'multiclass'
+                           else (logits >= 0).long().reshape(-1))
 
             all_preds.extend(predictions.cpu().tolist())
             all_labels.extend(y.reshape(-1).cpu().tolist())
@@ -49,10 +53,13 @@ def evaluate(model: nn.Module, dataloader: DataLoader, loss_fn: nn.Module)->Metr
     if total_samples == 0:
         raise ValueError("dataloader must contain at least one batch")
 
+    metric_options = {'average': 'binary', 'zero_division': 0}
+    if task == 'multiclass':
+        metric_options.update(average='macro', labels=list(range(logits.shape[1])))
     return MetricObject(
         loss=total_loss/total_samples,
         accuracy=accuracy_score(all_labels, all_preds),
-        f1=f1_score(all_labels, all_preds, average="binary", zero_division=0),
-        precision=precision_score(all_labels, all_preds, average="binary", zero_division=0),
-        recall = recall_score(all_labels, all_preds, average="binary", zero_division=0)
+        f1=f1_score(all_labels, all_preds, **metric_options),
+        precision=precision_score(all_labels, all_preds, **metric_options),
+        recall=recall_score(all_labels, all_preds, **metric_options)
     )

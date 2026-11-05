@@ -353,3 +353,55 @@ zawężoną oś Y dopasowaną do danych. Nie powtarza uczenia ani nie zmienia CS
 
 Opcje: `--full-scale` ustawia oś Y od zera, `--exclude-baseline` pomija wspólny
 baseline, a `--output-dir DIR` zmienia katalog główny zapisu wykresów.
+
+### Baseline CIFAR-10 (lista 4)
+
+```bash
+uv run lista4 baseline
+uv run lista4 baseline --epochs=20 --batch-size=128 --learning-rate=0.001 --seed=0 --device=cpu
+```
+
+Baseline wykorzystuje `NeuralNetwork`, `train_one_epoch` i `evaluate(task='multiclass')`.
+Jest to MLP `3072 → 512 → 256 → 10` z ReLU, spłaszczaniem obrazów RGB 32×32
+oraz stratą `CrossEntropyLoss`. Wyjście zawiera logity, a klasę wybiera `argmax`.
+Domyślnie używa Adam, 20 epok, batcha 128 i seeda 0. `--device=auto` wybiera CUDA,
+jeżeli jest dostępna; w przeciwnym razie CPU. Można też wskazać `--device=cuda`.
+
+CIFAR-10 jest pobierany do `data/CIFAR10` (opcjonalnie `--data-dir=KATALOG`).
+Oficjalne 50 000 próbek treningowych dzielimy ze stratyfikacją na 45 000 treningowych
+oraz 5000 walidacyjnych. Obrazy skalujemy do `[0,1]`, a następnie normalizujemy
+średnią i odchyleniem `0.5` w każdym kanale, bez augmentacji. Próbki są mieszane
+wyłącznie podczas treningu. Ostatni niepełny batch nie jest odrzucany.
+
+Model wybierany jest według najmniejszej straty walidacyjnej, z uwzględnieniem
+stanu przed treningiem (epoka 0). Oficjalny zbiór testowy (10 000 obrazów) służy
+do końcowej oceny wybranego modelu, nie do wyboru epoki ani hiperparametrów.
+`accuracy` jest odsetkiem poprawnych odpowiedzi; F1, precision i recall są
+makrośrednimi dla wszystkich 10 klas. Ten sam seed odtwarza podział danych,
+inicjalizację i kolejność batchy, ale nie gwarantuje identycznych bitowo wyników
+na różnych urządzeniach i wersjach bibliotek.
+
+Każde uruchomienie tworzy osobny katalog w `src/lista4/results/baseline/`
+(opcjonalnie pod `--output-dir=KATALOG`) z plikami:
+
+- `history.csv`: strata, accuracy i makrośredni F1 (`train_f1_score_avg`,
+  `validation_f1_score_avg`) po każdej epoce oraz średnia
+  strata batchy w trakcie aktualizacji (`mean_batch_loss`, brak dla epoki 0).
+- `metrics.csv`: końcowe metryki testowe oraz numer wybranej epoki.
+- `best_model.pt`: `state_dict`, konfiguracja, nazwy klas, epoka i strata walidacyjna.
+- `confusion_matrix.csv`: wiersze to klasy rzeczywiste, kolumny — przewidywane.
+- `loss.png/pdf`, `accuracy.png/pdf`, `f1_score_avg.png/pdf`,
+  `confusion_matrix.png/pdf`: wykresy do raportu.
+
+Odtworzenie modelu do dalszych eksperymentów:
+
+```python
+import torch
+from lista4.baseline.run_baseline import build_model
+
+checkpoint = torch.load('KATALOG_WYNIKOW/best_model.pt', map_location='cpu', weights_only=True)
+model = build_model()
+model.load_state_dict(checkpoint['state_dict'])
+model.eval()
+# Dane wejściowe muszą mieć tę samą transformację co przy treningu.
+```
