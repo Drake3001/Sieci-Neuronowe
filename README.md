@@ -14,6 +14,9 @@ Po `uv sync` dostępne są wspólne polecenia obsługiwane przez Python Fire:
 | `uv run lista3 tests` | Eksperymenty z listy 3 |
 | `uv run lista4 comparison` | Porównania modeli PyTorch |
 | `uv run lista4 depth_seed_check` | Dwie warstwy: trzy seedy PyTorch i zapisany przebieg NumPy |
+| `uv run lista4 compare_logits` | Logity po wyrównaniu inicjalizacji i precyzji |
+| `uv run lista4 compare_bce` | Historyczna i stabilna BCE na tych samych logitach |
+| `uv run lista4 compare_gradients` | Gradienty wag i biasów oraz 100 aktualizacji GD |
 | `uv run lista4 report --torch-dir=KATALOG` | Wykresy i tabele NumPy / PyTorch z zapisanych wyników |
 | `uv run utils clear_plots` | Czyszczenie wykresów z listy 1, z zachowaniem najnowszego katalogu |
 
@@ -36,6 +39,62 @@ najnowszy według czasu modyfikacji; z `--all` usuwa wszystkie podkatalogi.
 
 ## Lista 4 - raport porównawczy z listą 3
 
+### Kontrola zgodności obliczeń
+
+```bash
+uv run lista4 compare_logits
+uv run lista4 compare_bce
+uv run lista4 compare_gradients
+```
+
+Każdy skrypt posiada własne `declare_groups()` w module
+`src/lista4/comparison/compare_*.py`. Logity i BCE mają wizualizacje,
+natomiast porównanie gradientów zapisuje wyłącznie dane i tabele.
+Wspólna obsługa danych, kopiowania wag,
+pomiarów błędów i zapisu znajduje się w `diagnostic_common.py`.
+
+Domyślne dane to cache `src/lista4/results/comparison/depth_seed_check/processed_data.npz`.
+Można wskazać `--data-path=inny_cache.npz` zawierający `x_train` (próbki, cechy)
+i `y_train` (etykiety binarne). Skrypty nie pobierają danych i nie trenują pełnych eksperymentów.
+Cache powstaje przy `uv run lista4 depth_seed_check`, ale można też dostarczyć własny.
+
+Logity porównujemy w siedmiu celowo dobranych przypadkach: trzy etapy wyrównania
+warunków dla `[25,25]`, model liniowy, jedna i trzy warstwy ukryte oraz duża
+inicjalizacja jednej warstwy. BCE porównujemy na siatkach `[-10,10]`, `[-100,100]`
+dla etykiet 0 i 1 oraz na rzeczywistych logitach sieci przed treningiem.
+Gradienty sprawdzamy dla `[25,25]` z pełnym batchem, batchem 1 i 32, jednej
+warstwy z `std=10` oraz kontroli float32. Każdy z pięciu przypadków wykonuje
+10 000 aktualizacji GD, zachowując wspólną kolejność próbek i ostatni niepełny batch.
+Tabela `checkpoints.csv` zestawia maksymalne różnice gradientów (łącznie dW i db)
+i parametrów (łącznie W i b) dla stanów od 0 do 100, 1000 oraz 10 000 aktualizacji.
+Są to maksima z całego przedziału, a nie tylko błędy w jego ostatnim punkcie.
+Liczba aktualizacji nie oznacza liczby epok.
+
+Punktem odniesienia jest CPU i float64 w obu modelach. Kontrola float32 zmienia
+wyłącznie precyzję PyTorch; NumPy pozostaje float64. Wagi są kopiowane bez
+wcześniejszego zaokrąglania, poza celowo niezależną inicjalizacją w pierwszym
+etapie porównania logitów. Historycznej BCE nie modyfikujemy: stabilna NumPy BCE
+jest osobnym wariantem diagnostycznym, co pozwala wskazać źródło różnic strat.
+
+Każde uruchomienie dostaje nowy katalog z datą w
+`src/lista4/results/comparison/numerical_checks/{logits,bce,gradients}/`.
+W porównaniach logitów i BCE oprócz zbiorczych figur każdy panel jest zapisywany osobno w podkatalogu
+`individual/`, jako PNG 300 dpi i wektorowy PDF, np. `alignment_panel_01.png`.
+Numeracja odpowiada kolejności wierszami, od lewej do prawej. Pojedyncze wykresy
+zachowują tytuły, podpisy osi, skale i legendy. Tak samo eksportowane są panele
+poleceń `lista4 report` i `lista4 depth_seed_check`.
+`--output-dir=KATALOG` zmienia katalog nadrzędny, w którym powstaje nowa migawka.
+Zapisujemy `summary.csv` oraz wartości porównywanych logitów i BCE w CSV. Logity i BCE mają dodatkowo
+wykresy PNG 300 dpi oraz PDF. Kontrola gradientów zapisuje zwięzłą tabelę
+`comparison.csv` (maksymalne błędy dW, db, wag i biasów dla każdego przypadku)
+oraz szczegóły w `summary.csv`, `steps.csv` i `losses.csv`. Skrypty nie generują
+README, metadanych ani kopii danych i parametrów w katalogach wyników.
+`max_normalized_error <= 1` oznacza zgodność w tolerancji (`atol=1e-10`, `rtol=1e-8`
+dla float64; `atol=1e-6`, `rtol=1e-5` dla kontroli float32). Zera pozostają zerami
+także na wykresach. Przekroczenia tolerancji i wartości niefinitywne są raportowane.
+
+### Porównanie przebiegów uczenia
+
 Kontrolę wpływu inicjalizacji dla dwóch warstw ukrytych uruchomisz poleceniem
 `uv run lista4 depth_seed_check`. Kod znajduje się w
 `src/lista4/comparison/depth_seed_check.py`. Uruchamia trzy przebiegi na CPU
@@ -55,8 +114,8 @@ uv run lista4 report \
 
 Raport zawiera cztery figury główne, aneks z krzywymi grup (PNG 300 dpi i PDF),
 zbiorczy `report.pdf`,
-`comparison.csv`, `coverage.csv`, `sources.json` oraz README z tabelą wyników
-i ograniczeniami porównania. Wyniki końcowe obejmują wyłącznie ukończone pary
+`comparison.csv`, `coverage.csv` i `sources.json`.
+Wyniki końcowe obejmują wyłącznie ukończone pary
 o zgodnych konfiguracjach i budżetach epok. Braki i niepoprawne CSV są opisane
 w `coverage.csv`, więc raport można wygenerować również z niepełnych wyników.
 

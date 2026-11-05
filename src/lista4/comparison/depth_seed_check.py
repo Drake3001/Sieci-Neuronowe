@@ -18,6 +18,7 @@ from torch.utils.data import DataLoader
 from lista4.comparison.comparison import Config
 from lista4.comparison.load_data import get_data_loaders, transform_data
 from lista4.shared import evaluate, train_one_epoch
+from lista4.shared.plot_export import save_individual_panels
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -147,28 +148,9 @@ def main():
         fig.tight_layout(rect=(0, .17, 1, .86))
         for extension in ('png', 'pdf'):
             fig.savefig(OUTPUT / f'depth_2_seeds.{extension}', dpi=300, bbox_inches='tight')
+        save_individual_panels(fig, OUTPUT, 'depth_2_seeds')
         plt.close(fig)
 
-    notes = '''# Dwie warstwy: kontrola seedów
-
-Jeden zapisany przebieg NumPy (seed 0) oraz trzy nowe przebiegi PyTorch
-(seedy 0, 1, 2). Ten sam seed pomiędzy bibliotekami nie oznacza tych samych wag.
-Podział danych pozostaje stały (seed 42), standaryzacja jest dopasowana do treningu.
-Architektura 25 -> 25 -> 25 -> 1, ReLU, normalne wagi std=0.01, biasy 0,
-full-batch SGD bez momentum, lr=0.01, 10 000 epok, brak early stopping.
-PyTorch: CPU, float32, jeden wątek; ustawienia czasu nie służą porównaniu wydajności.
-
-`summary.csv` zawiera końcowe metryki i pierwszą zapisaną epokę ze stratą
-treningową poniżej 0.6 i 0.5 (próbkowanie co 10 epok; progi nie zatrzymują treningu).
-Brak przekroczenia progu jest pustą wartością, a nie epoką zero.
-W `metadata.json` zapisano również odchylenie nowego seedu 0 od starego przebiegu.
-Zachowano przetworzone dane, początkowe wagi i końcowe predykcje do dalszej kontroli.
-
-Trzy seedy to kontrola wrażliwości, nie statystyczny dowód przewagi implementacji.
-Przebieg zakończony na plateau oznacza brak nauczenia w danym budżecie,
-a nie dowód, że sieć nigdy nie zacznie się uczyć.
-'''
-    (OUTPUT / 'README.md').write_text(notes, encoding='utf-8')
     print(pd.DataFrame(summaries).to_string(index=False), flush=True)
     print('Seed 0 - max differences:', reproducibility, flush=True)
     print('Saved:', OUTPUT, flush=True)

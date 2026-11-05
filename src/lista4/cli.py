@@ -22,8 +22,37 @@ def depth_seed_check() -> None:
     main()
 
 
+def compare_logits(data_path: str | None = None, output_dir: str | None = None) -> None:
+    """Compare forward logits while aligning weights and precision."""
+    from .comparison.compare_logits import main
+    kwargs = {'output_dir': output_dir}
+    if data_path is not None:
+        kwargs['data_path'] = data_path
+    main(**kwargs)
+
+
+def compare_bce(data_path: str | None = None, output_dir: str | None = None) -> None:
+    """Compare historical and stable BCE on identical logits."""
+    from .comparison.compare_bce import main
+    kwargs = {'output_dir': output_dir}
+    if data_path is not None:
+        kwargs['data_path'] = data_path
+    main(**kwargs)
+
+
+def compare_gradients(data_path: str | None = None, output_dir: str | None = None) -> None:
+    """Compare weight/bias gradients and 100 synchronized GD updates."""
+    from .comparison.compare_gradients import main
+    kwargs = {'output_dir': output_dir}
+    if data_path is not None:
+        kwargs['data_path'] = data_path
+    main(**kwargs)
+
+
 def main() -> None:
-    fire.Fire({"comparison": comparison, "report": report, "depth_seed_check": depth_seed_check})
+    fire.Fire({"comparison": comparison, "report": report, "depth_seed_check": depth_seed_check,
+               "compare_logits": compare_logits, "compare_bce": compare_bce,
+               "compare_gradients": compare_gradients})
 
 
 if __name__ == "__main__":

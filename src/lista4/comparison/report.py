@@ -12,6 +12,7 @@ from matplotlib.lines import Line2D
 import numpy as np
 
 from .report_data import Case, expected_cases, match_results
+from lista4.shared.plot_export import save_individual_panels
 
 
 STYLES = {
@@ -27,57 +28,6 @@ TITLES = {
     'optimizer_depth_3': 'GD i Adam - trzy warstwy',
     'initialization_output': 'Inicjalizacja warstwy wyjściowej',
 }
-NOTES = """# Porównanie NumPy i PyTorch
-
-Raport powstał wyłącznie z zapisanych CSV, bez uruchamiania treningu.
-Wykresy i tabela porównują ukończone pary przy identycznym docelowym budżecie epok.
-Wynik końcowy pochodzi z ostatniej epoki, bez wyboru najlepszej epoki na teście.
-
-## Jak czytać wyniki
-
-- Niebieska linia ciągła: NumPy (lista 3); pomarańczowa przerywana: PyTorch (lista 4).
-- F1, precision i recall dotyczą klasy Disease=1. Accuracy dotyczy wszystkich próbek.
-- Delta F1 to 100 × (F1 PyTorch - F1 NumPy), w punktach procentowych.
-- Strata treningowa jest obliczana na całym treningu po aktualizacjach danej epoki.
-  `mean_batch_loss` PyTorch nie jest używany jako odpowiednik straty z listy 3.
-- Oś aktualizacji: epoka × ceil(242 / batch_size), łącznie z ostatnim niepełnym batchem.
-- Brakujące panele nie oznaczają wyniku zero. Szczegóły znajdują się w `coverage.csv`.
-- Jedna konfiguracja może występować w kilku grupach; nie są to niezależne powtórzenia.
-
-## Porównywalność i ograniczenia
-
-Legacy CSV PyTorch nie zawierają konfiguracji. Ustawienia odtworzono z jawnej mapy
-historycznego eksperymentu (`metadata_origin=historical_map`): 25 cech, 242 próbki
-treningowe, 61 testowych, split seed 42, model seed 0, lr=0.01, biasy początkowo 0,
-ReLU, jeden logit, BCE i CPU. Adam: beta1=0.9, beta2=0.999, epsilon=1e-8.
-Mapę należy zweryfikować, jeśli pliki pochodzą z innej konfiguracji kodu.
-
-To pojedynczy seed i podział danych, bez przedziałów ufności i testu istotności.
-Ten sam seed nie daje tych samych wag ani permutacji w NumPy i PyTorch.
-NumPy używa float64, obecny trening PyTorch float32. Porównanie pokazuje zgodność
-efektów hiperparametrów, a nie dowód przewagi biblioteki lub test identyczności gradientów.
-
-NumPy liczy BCE z prawdopodobieństwami przyciętymi do [1e-15, 1-1e-15].
-PyTorch stosuje BCEWithLogitsLoss. Dla skrajnych predykcji straty mogą się różnić
-także przez sposób liczenia. Dotyczy to szczególnie dużej inicjalizacji i Adama.
-
-Nie porównujemy czasu, ROC ani macierzy pomyłek: CSV PyTorch nie zawierają czasu
-ani predykcji poszczególnych próbek. Nie wybieramy hiperparametrów na zbiorze testowym.
-
-## Źródła i pliki
-
-`comparison.csv` zawiera metryki końcowe, konfiguracje i źródła obu implementacji.
-`coverage.csv` zawiera stan wszystkich 36 oczekiwanych wariantów oraz błędy źródeł.
-`sources.json` zapisuje czas wykonania i SHA-256 wczytanych plików. Pliki wczytano
-raz przed analizą; migawka nie jest transakcją pomiędzy plikami trwającego treningu.
-Z NumPy wybieramy najpóźniejszy poprawny, ukończony przebieg o zgodnej konfiguracji.
-Powtórne uruchomienie raportu po zakończeniu treningu uwzględni nowe pliki.
-
-`figures/` zawiera cztery figury główne. `appendix/` zawiera krzywe każdej grupy,
-do trzech wariantów na stronę, oraz batchowanie względem liczby aktualizacji.
-Każda figura ma wersję PNG 300 dpi i wektorową PDF.
-`report.pdf` łączy figury główne i aneks w jednym pliku, w tej kolejności.
-"""
 
 
 def _empty(ax, message='Brak ukończonych, dopasowanych par'):
@@ -105,6 +55,7 @@ def _save(fig, directory, name, combined=None):
         fig.savefig(directory / f'{name}.{extension}', dpi=300, bbox_inches='tight')
     if combined is not None:
         combined.savefig(fig, bbox_inches='tight')
+    save_individual_panels(fig, directory, name)
     plt.close(fig)
 
 
@@ -235,25 +186,6 @@ def appendix_figures(pairs, directory, combined=None):
                 _save(fig, directory, f'{group}{suffix}_{start // 3 + 1:02d}', combined)
 
 
-def write_notes(directory, table, coverage):
-    counts = coverage.status.value_counts().to_dict()
-    notes = NOTES + '\n## Pokrycie tej migawki\n\n'
-    notes += f'Dopasowane pary: {len(table)} / {len(expected_cases())}.\n\n'
-    notes += '\n'.join(f'- `{status}`: {count}' for status, count in counts.items())
-    notes += '\n\n## Końcowe metryki\n\n'
-    if table.empty:
-        notes += 'Brak kompletnych par. Szczegóły: `coverage.csv`.\n'
-    else:
-        notes += '| Grupa / wariant | Epoki | F1 N / T | Precision N / T | Recall N / T | Accuracy N / T | Strata train N / T | Strata test N / T | Delta F1 [p.p.] |\n'
-        notes += '|---|---:|---:|---:|---:|---:|---:|---:|---:|\n'
-        for row in table.to_dict('records'):
-            values = [f"{row['group']} / {row['label']}", str(row['requested_epochs'])]
-            values += [f"{row[f'numpy_{metric}']:.4f} / {row[f'torch_{metric}']:.4f}"
-                       for metric in ('f1', 'precision', 'recall', 'accuracy', 'train_loss', 'test_loss')]
-            values += [f"{row['delta_f1_pp']:+.2f}"]
-            notes += '| ' + ' | '.join(values) + ' |\n'
-        notes += '\nN = NumPy, T = PyTorch. Pełna precyzja i źródła: `comparison.csv`.\n'
-    (directory / 'README.md').write_text(notes, encoding='utf-8')
 
 
 def main(torch_dir: str, numpy_dir: str = 'src/lista3/results',
@@ -283,11 +215,10 @@ def main(torch_dir: str, numpy_dir: str = 'src/lista3/results',
                          'axes.grid': True, 'grid.alpha': .16, 'pdf.fonttype': 42}):
         with PdfPages(output_path / 'report.pdf', metadata={
             'Title': 'NumPy i PyTorch - porównanie wyników listy 3 i 4',
-            'Subject': 'Figury główne i aneks; ustawienia i ograniczenia w README.md',
+            'Subject': 'Figury główne i aneks; dane i źródła w plikach CSV i JSON',
         }) as combined:
             main_figures(pairs, table, output_path / 'figures', combined)
             appendix_figures(pairs, output_path / 'appendix', combined)
-    write_notes(output_path, table, coverage)
     print(f'Raport: {output_path}')
     print(f'Dopasowane pary: {len(table)}/{len(expected_cases())}; szczegóły: coverage.csv')
 

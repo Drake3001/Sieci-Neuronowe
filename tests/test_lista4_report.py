@@ -135,7 +135,8 @@ class ReportTests(unittest.TestCase):
             self.assertTrue((output / 'report.pdf').read_bytes().startswith(b'%PDF'))
             self.assertEqual(len(pd.read_csv(output / 'comparison.csv')), 1)
             self.assertEqual(len(pd.read_csv(output / 'coverage.csv')), 36)
-            self.assertIn('35', (output / 'README.md').read_text())
+            self.assertFalse((output / 'README.md').exists())
+            self.assertEqual((pd.read_csv(output / 'coverage.csv').status == 'missing_torch').sum(), 35)
             with self.assertRaises(ValueError):
                 main(str(torch), str(numpy), str(output))
 
