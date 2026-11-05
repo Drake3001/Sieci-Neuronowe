@@ -16,8 +16,14 @@ def report(torch_dir: str, numpy_dir: str = 'src/lista3/results',
     main(torch_dir=torch_dir, numpy_dir=numpy_dir, output_dir=output_dir)
 
 
+def depth_seed_check() -> None:
+    """Repeat the two-hidden-layer experiment with three PyTorch seeds."""
+    from .comparison.depth_seed_check import main
+    main()
+
+
 def main() -> None:
-    fire.Fire({"comparison": comparison, "report": report})
+    fire.Fire({"comparison": comparison, "report": report, "depth_seed_check": depth_seed_check})
 
 
 if __name__ == "__main__":

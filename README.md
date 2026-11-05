@@ -13,6 +13,7 @@ Po `uv sync` dostępne są wspólne polecenia obsługiwane przez Python Fire:
 | `uv run lista2 summary_barplots path/to/summary.csv` | Wykresy z zapisanego podsumowania |
 | `uv run lista3 tests` | Eksperymenty z listy 3 |
 | `uv run lista4 comparison` | Porównania modeli PyTorch |
+| `uv run lista4 depth_seed_check` | Dwie warstwy: trzy seedy PyTorch i zapisany przebieg NumPy |
 | `uv run lista4 report --torch-dir=KATALOG` | Wykresy i tabele NumPy / PyTorch z zapisanych wyników |
 | `uv run utils clear_plots` | Czyszczenie wykresów z listy 1, z zachowaniem najnowszego katalogu |
 
@@ -34,6 +35,14 @@ najnowszy według czasu modyfikacji; z `--all` usuwa wszystkie podkatalogi.
 Ścieżkę podaj pozycyjnie albo przez `--plots-path`, nigdy jednocześnie.
 
 ## Lista 4 - raport porównawczy z listą 3
+
+Kontrolę wpływu inicjalizacji dla dwóch warstw ukrytych uruchomisz poleceniem
+`uv run lista4 depth_seed_check`. Kod znajduje się w
+`src/lista4/comparison/depth_seed_check.py`. Uruchamia trzy przebiegi na CPU
+(seedy 0, 1, 2; po 10 000 epok) i porównuje je z NumPy wskazanym w tabeli
+`src/lista4/results/comparison/report/comparison.csv`, która musi już istnieć.
+Zapisuje i nadpisuje wyniki w `src/lista4/results/comparison/depth_seed_check/`,
+w tym wykres PNG/PDF, historie, metryki, przetworzone dane i początkowe wagi.
 
 Po zapisaniu wyników PyTorch wygeneruj zestawienie bez ponownego treningu:
 

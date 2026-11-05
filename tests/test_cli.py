@@ -39,6 +39,7 @@ class CommandTests(unittest.TestCase):
              'lista3.run_test.main', {'epochs': 3, 'seed': 7, 'metric_interval': 2,
                                       'test_case': 'test_case2', 'output_dir': 'out'}),
             ('lista4', ['comparison'], 'lista4.comparison.comparison.main', {}),
+            ('lista4', ['depth_seed_check'], 'lista4.comparison.depth_seed_check.main', {}),
             ('lista4', ['report', '--torch-dir=saved', '--output-dir=report'],
              'lista4.comparison.report.main', {'torch_dir': 'saved',
                                               'numpy_dir': 'src/lista3/results', 'output_dir': 'report'}),
