@@ -1,6 +1,5 @@
 """Compare lista1 GaussianNB with the custom logistic regression on one split."""
 
-import argparse
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -88,16 +87,14 @@ def compare_models(output_dir=None, *, alfa=1.0, epochs=2000):
     return summary, reports, manager.run_dir
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--alfa", type=float, default=1.0)
-    parser.add_argument("--epochs", type=int, default=2000)
-    parser.add_argument("--output-dir", type=Path)
-    args = parser.parse_args()
-    if not np.isfinite(args.alfa) or args.alfa <= 0 or args.epochs < 0:
-        parser.error("Require a finite positive alfa and nonnegative epochs")
-    compare_models(args.output_dir, alfa=args.alfa, epochs=args.epochs)
+def main(alfa: float = 1.0, epochs: int = 2000, output_dir: str | None = None) -> None:
+    """Compare Gaussian NB and logistic regression on the same split."""
+    if not np.isfinite(alfa) or alfa <= 0 or epochs < 0:
+        raise ValueError("Require a finite positive alfa and nonnegative epochs")
+    compare_models(Path(output_dir) if output_dir is not None else None,
+                   alfa=alfa, epochs=epochs)
 
 
 if __name__ == "__main__":
-    main()
+    import fire
+    fire.Fire(main)

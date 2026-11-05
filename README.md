@@ -1,9 +1,41 @@
 # Sieci neuronowe
 
+## Uruchamianie skryptów
+
+Po `uv sync` dostępne są wspólne polecenia obsługiwane przez Python Fire:
+
+| Polecenie | Działanie |
+|---|---|
+| `uv run lista1 plots` | Eksploracja danych i wykresy |
+| `uv run lista1 classify` | Klasyfikacja z listy 1 |
+| `uv run lista2 tests` | Eksperymenty z listy 2 |
+| `uv run lista2 compare_gaussian_nb` | Porównanie z Gaussian NB |
+| `uv run lista2 summary_barplots path/to/summary.csv` | Wykresy z zapisanego podsumowania |
+| `uv run lista3 tests` | Eksperymenty z listy 3 |
+| `uv run lista4 comparison` | Porównania modeli PyTorch |
+| `uv run utils clear_plots` | Czyszczenie wykresów z listy 1, z zachowaniem najnowszego katalogu |
+
+Pomoc: `uv run lista3 -- --help` lub `uv run lista3 tests -- --help`.
+Nazwy flag można zapisywać z myślnikami, np. `--output-dir=wyniki`.
+Dotychczasowe polecenia z podkreśleniami między numerem listy a funkcją
+oraz samodzielne aliasy czyszczenia zostały zastąpione powyższymi poleceniami.
+
+Przykłady narzędzi:
+
+```bash
+uv run lista2 compare_gaussian_nb --alfa=0.01 --epochs=2000
+uv run utils clear_plots --plots-path=src/lista2/plots
+uv run utils clear_plots src/lista1/plots --all
+```
+
+`clear_plots` usuwa podkatalogi wskazanego folderu. Bez `--all` zachowuje
+najnowszy według czasu modyfikacji; z `--all` usuwa wszystkie podkatalogi.
+Ścieżkę podaj pozycyjnie albo przez `--plots-path`, nigdy jednocześnie.
+
 ## Lista 3 — eksperymenty MLP i regresji logistycznej
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m lista3.run_test
+uv run lista3 tests
 ```
 
 Domyślnie uruchamiamy 10 000 epok, seed `0`, learning rate `0.01`, full-batch,
@@ -28,7 +60,7 @@ Regresja pojawia się wyłącznie po włączeniu odpowiednich grup porównania m
 ### test_case2 — batchowanie, inicjalizacja i optymalizator
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m lista3.run_test --test-case test_case2
+uv run lista3 tests --test-case=test_case2
 ```
 
 Drugi przypadek korzysta z tego samego runnera, preprocessingu i zapisu wyników.
@@ -179,7 +211,7 @@ aktualizacji na epokę i wykonanych aktualizacji. Dla He pojedyncze
 Opcje: `--test-case {test_case1,test_case2}`, `--epochs N`, `--seed N`,
 `--metric-interval N` i `--output-dir DIR`.
 Pobranie Heart Disease wymaga dostępu do UCI. Po instalacji pakietu dostępna
-jest także komenda `lista3_tests`. Dotychczasowy pojedynczy eksperyment można
+jest komenda `uv run lista3 tests`. Dotychczasowy pojedynczy eksperyment można
 wykonać przez `from lista3.run_test import run_test; run_test(epoch_count=2000)`.
 
 Nie stosujemy early stopping ani wyboru najlepszej epoki na teście. Raportujemy
@@ -212,7 +244,7 @@ PYTHONPATH=src MPLBACKEND=Agg .venv/bin/python -m unittest discover -s tests -v
 ## Lista 2 — zapisane wyniki
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m lista2.summary_barplots path/to/summary.csv
+uv run lista2 summary_barplots path/to/summary.csv
 ```
 
 Skrypt zapisuje trzy PNG (F-score, precision, recall) w `barplots/<timestamp>/`

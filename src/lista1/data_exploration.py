@@ -258,6 +258,7 @@ def main():
     get_missing_features_rep(cat, num, plot_manager, "missing_values")
 
 if __name__ == "__main__":
-    main()
+    import fire
+    fire.Fire(main)
 
 

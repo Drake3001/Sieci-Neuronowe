@@ -1,6 +1,5 @@
 """Generate final-metric barplots from summary.csv without retraining."""
 
-import argparse
 from pathlib import Path
 from textwrap import fill
 
@@ -61,21 +60,15 @@ def plot_summary(summary_path, output_dir=None, *, exclude_baseline=False, full_
     return paths
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("summary_path", type=Path, help="Path to summary.csv")
-    parser.add_argument("--output-dir", type=Path, help="Root directory for timestamped outputs")
-    parser.add_argument("--exclude-baseline", action="store_true", help="Omit shared baseline rows")
-    parser.add_argument("--full-scale", action="store_true", help="Use metric axes starting at zero")
-    args = parser.parse_args()
-    try:
-        paths = plot_summary(args.summary_path, args.output_dir,
-                             exclude_baseline=args.exclude_baseline, full_scale=args.full_scale)
-    except (OSError, ValueError) as error:
-        parser.error(str(error))
+def main(summary_path: str, output_dir: str | None = None,
+         exclude_baseline: bool = False, full_scale: bool = False) -> None:
+    """Generate metric barplots from a summary CSV without retraining."""
+    paths = plot_summary(Path(summary_path), Path(output_dir) if output_dir is not None else None,
+                         exclude_baseline=exclude_baseline, full_scale=full_scale)
     for path in paths:
         print(f"Saved: {path}")
 
 
 if __name__ == "__main__":
-    main()
+    import fire
+    fire.Fire(main)

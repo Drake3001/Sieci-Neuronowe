@@ -16,7 +16,7 @@ from lista3.experiments.run import _create_manager, run_tests
 from lista3.experiments.test_cases import TEST_CASES
 from lista3.experiments.test_cases.test_case2 import build_test_groups as build_case2
 from lista3.experiments.training import build_model, initialization_stds, train_experiment
-from lista3.run_test import main
+from lista3.cli import main
 
 
 def synthetic_data():
@@ -86,13 +86,13 @@ class CaseSelectionTests(unittest.TestCase):
     def test_cli_defaults_and_case_selection(self):
         for arguments, expected in (([], "test_case1"),
                                     (["--test-case", "test_case2"], "test_case2")):
-            with self.subTest(case=expected), patch("sys.argv", ["lista3_tests", *arguments]), patch(
+            with self.subTest(case=expected), patch("sys.argv", ["lista3", "tests", *arguments]), patch(
                 "lista3.run_test.run_tests",
             ) as run:
                 main()
                 self.assertEqual(run.call_args.kwargs["test_case"], expected)
                 self.assertEqual(run.call_args.kwargs["epoch_count"], 10000)
-        with patch("sys.argv", ["lista3_tests", "--test-case", "test_case2", "--epochs", "3"]), patch(
+        with patch("sys.argv", ["lista3", "tests", "--test-case", "test_case2", "--epochs", "3"]), patch(
             "lista3.run_test.run_tests",
         ) as run:
             main()
