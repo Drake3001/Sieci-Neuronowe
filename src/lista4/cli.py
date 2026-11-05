@@ -9,8 +9,15 @@ def comparison() -> None:
     main()
 
 
+def report(torch_dir: str, numpy_dir: str = 'src/lista3/results',
+           output_dir: str = 'src/lista4/results/comparison/report') -> None:
+    """Export figures and tables comparing saved PyTorch and NumPy results."""
+    from .comparison.report import main
+    main(torch_dir=torch_dir, numpy_dir=numpy_dir, output_dir=output_dir)
+
+
 def main() -> None:
-    fire.Fire({"comparison": comparison})
+    fire.Fire({"comparison": comparison, "report": report})
 
 
 if __name__ == "__main__":

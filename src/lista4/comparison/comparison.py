@@ -50,7 +50,7 @@ class Config():
     hidden_layer_count: int = 1
     initializer: Callable[[nn.Module], None] = initialize_normal
 
-    device: str = "cpu"
+    device: str = "cuda"
 
     def build_net(self) -> NeuralNetwork:
         if self.hidden_layer_count < 0:

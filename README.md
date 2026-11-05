@@ -13,6 +13,7 @@ Po `uv sync` dostępne są wspólne polecenia obsługiwane przez Python Fire:
 | `uv run lista2 summary_barplots path/to/summary.csv` | Wykresy z zapisanego podsumowania |
 | `uv run lista3 tests` | Eksperymenty z listy 3 |
 | `uv run lista4 comparison` | Porównania modeli PyTorch |
+| `uv run lista4 report --torch-dir=KATALOG` | Wykresy i tabele NumPy / PyTorch z zapisanych wyników |
 | `uv run utils clear_plots` | Czyszczenie wykresów z listy 1, z zachowaniem najnowszego katalogu |
 
 Pomoc: `uv run lista3 -- --help` lub `uv run lista3 tests -- --help`.
@@ -31,6 +32,37 @@ uv run utils clear_plots src/lista1/plots --all
 `clear_plots` usuwa podkatalogi wskazanego folderu. Bez `--all` zachowuje
 najnowszy według czasu modyfikacji; z `--all` usuwa wszystkie podkatalogi.
 Ścieżkę podaj pozycyjnie albo przez `--plots-path`, nigdy jednocześnie.
+
+## Lista 4 - raport porównawczy z listą 3
+
+Po zapisaniu wyników PyTorch wygeneruj zestawienie bez ponownego treningu:
+
+```bash
+uv run lista4 report \
+  --torch-dir=src/lista4/results/comparison/11:05_18_10 \
+  --numpy-dir=src/lista3/results \
+  --output-dir=src/lista4/results/comparison/report
+```
+
+Raport zawiera cztery figury główne, aneks z krzywymi grup (PNG 300 dpi i PDF),
+zbiorczy `report.pdf`,
+`comparison.csv`, `coverage.csv`, `sources.json` oraz README z tabelą wyników
+i ograniczeniami porównania. Wyniki końcowe obejmują wyłącznie ukończone pary
+o zgodnych konfiguracjach i budżetach epok. Braki i niepoprawne CSV są opisane
+w `coverage.csv`, więc raport można wygenerować również z niepełnych wyników.
+
+Legacy CSV PyTorch nie zawierają metadanych: raport korzysta z jawnej mapy
+36 wariantów dla 25 cech, 242/61 próbek, seedu modelu 0 i podziału 42.
+Przy innych ustawieniach należy najpierw uaktualnić mapę w `report_data.py`.
+To porównanie pojedynczych realizacji: NumPy i PyTorch mają inne generatory
+losowe oraz precyzję obliczeń, a dla skrajnych predykcji różni się obliczanie BCE.
+
+Katalog wyjściowy musi być nowy lub pusty i oddzielony od danych wejściowych.
+Kolejną migawkę po zakończeniu treningu zapisz pod nową nazwą, np.
+`--output-dir=src/lista4/results/comparison/report_complete`, aby nie mieszać wykresów z różnych uruchomień.
+
+Wykresy, tabele i zbiorczy PDF pozostają w `src/lista4/results/comparison/`.
+Katalog `reports/` jest przeznaczony na gotowe raporty `.docx`.
 
 ## Lista 3 — eksperymenty MLP i regresji logistycznej
 

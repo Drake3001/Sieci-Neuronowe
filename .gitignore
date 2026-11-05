@@ -38,6 +38,8 @@ venv.bak/
 htmlcov/
 nosetests.xml
 coverage.xml
+results/
+
 
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
