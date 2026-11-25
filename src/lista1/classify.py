@@ -20,4 +20,5 @@ def classify():
 
 
 if __name__ == "__main__":
-    classify()
+    import fire
+    fire.Fire(classify)

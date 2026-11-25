@@ -1,9 +1,141 @@
 # Sieci neuronowe
 
+## Uruchamianie skryptów
+
+Po `uv sync` dostępne są wspólne polecenia obsługiwane przez Python Fire:
+
+| Polecenie | Działanie |
+|---|---|
+| `uv run lista1 plots` | Eksploracja danych i wykresy |
+| `uv run lista1 classify` | Klasyfikacja z listy 1 |
+| `uv run lista2 tests` | Eksperymenty z listy 2 |
+| `uv run lista2 compare_gaussian_nb` | Porównanie z Gaussian NB |
+| `uv run lista2 summary_barplots path/to/summary.csv` | Wykresy z zapisanego podsumowania |
+| `uv run lista3 tests` | Eksperymenty z listy 3 |
+| `uv run lista4 comparison` | Porównania modeli PyTorch |
+| `uv run lista4 depth_seed_check` | Dwie warstwy: trzy seedy PyTorch i zapisany przebieg NumPy |
+| `uv run lista4 compare_logits` | Logity po wyrównaniu inicjalizacji i precyzji |
+| `uv run lista4 compare_bce` | Historyczna i stabilna BCE na tych samych logitach |
+| `uv run lista4 compare_gradients` | Gradienty wag i biasów oraz 100 aktualizacji GD |
+| `uv run lista4 report --torch-dir=KATALOG` | Wykresy i tabele NumPy / PyTorch z zapisanych wyników |
+| `uv run utils clear_plots` | Czyszczenie wykresów z listy 1, z zachowaniem najnowszego katalogu |
+
+Pomoc: `uv run lista3 -- --help` lub `uv run lista3 tests -- --help`.
+Nazwy flag można zapisywać z myślnikami, np. `--output-dir=wyniki`.
+Dotychczasowe polecenia z podkreśleniami między numerem listy a funkcją
+oraz samodzielne aliasy czyszczenia zostały zastąpione powyższymi poleceniami.
+
+Przykłady narzędzi:
+
+```bash
+uv run lista2 compare_gaussian_nb --alfa=0.01 --epochs=2000
+uv run utils clear_plots --plots-path=src/lista2/plots
+uv run utils clear_plots src/lista1/plots --all
+```
+
+`clear_plots` usuwa podkatalogi wskazanego folderu. Bez `--all` zachowuje
+najnowszy według czasu modyfikacji; z `--all` usuwa wszystkie podkatalogi.
+Ścieżkę podaj pozycyjnie albo przez `--plots-path`, nigdy jednocześnie.
+
+## Lista 4 - raport porównawczy z listą 3
+
+### Kontrola zgodności obliczeń
+
+```bash
+uv run lista4 compare_logits
+uv run lista4 compare_bce
+uv run lista4 compare_gradients
+```
+
+Każdy skrypt posiada własne `declare_groups()` w module
+`src/lista4/comparison/compare_*.py`. Logity i BCE mają wizualizacje,
+natomiast porównanie gradientów zapisuje wyłącznie dane i tabele.
+Wspólna obsługa danych, kopiowania wag,
+pomiarów błędów i zapisu znajduje się w `diagnostic_common.py`.
+
+Domyślne dane to cache `src/lista4/results/comparison/depth_seed_check/processed_data.npz`.
+Można wskazać `--data-path=inny_cache.npz` zawierający `x_train` (próbki, cechy)
+i `y_train` (etykiety binarne). Skrypty nie pobierają danych i nie trenują pełnych eksperymentów.
+Cache powstaje przy `uv run lista4 depth_seed_check`, ale można też dostarczyć własny.
+
+Logity porównujemy w siedmiu celowo dobranych przypadkach: trzy etapy wyrównania
+warunków dla `[25,25]`, model liniowy, jedna i trzy warstwy ukryte oraz duża
+inicjalizacja jednej warstwy. BCE porównujemy na siatkach `[-10,10]`, `[-100,100]`
+dla etykiet 0 i 1 oraz na rzeczywistych logitach sieci przed treningiem.
+Gradienty sprawdzamy dla `[25,25]` z pełnym batchem, batchem 1 i 32, jednej
+warstwy z `std=10` oraz kontroli float32. Każdy z pięciu przypadków wykonuje
+10 000 aktualizacji GD, zachowując wspólną kolejność próbek i ostatni niepełny batch.
+Tabela `checkpoints.csv` zestawia maksymalne różnice gradientów (łącznie dW i db)
+i parametrów (łącznie W i b) dla stanów od 0 do 100, 1000 oraz 10 000 aktualizacji.
+Są to maksima z całego przedziału, a nie tylko błędy w jego ostatnim punkcie.
+Liczba aktualizacji nie oznacza liczby epok.
+
+Punktem odniesienia jest CPU i float64 w obu modelach. Kontrola float32 zmienia
+wyłącznie precyzję PyTorch; NumPy pozostaje float64. Wagi są kopiowane bez
+wcześniejszego zaokrąglania, poza celowo niezależną inicjalizacją w pierwszym
+etapie porównania logitów. Historycznej BCE nie modyfikujemy: stabilna NumPy BCE
+jest osobnym wariantem diagnostycznym, co pozwala wskazać źródło różnic strat.
+
+Każde uruchomienie dostaje nowy katalog z datą w
+`src/lista4/results/comparison/numerical_checks/{logits,bce,gradients}/`.
+W porównaniach logitów i BCE oprócz zbiorczych figur każdy panel jest zapisywany osobno w podkatalogu
+`individual/`, jako PNG 300 dpi i wektorowy PDF, np. `alignment_panel_01.png`.
+Numeracja odpowiada kolejności wierszami, od lewej do prawej. Pojedyncze wykresy
+zachowują tytuły, podpisy osi, skale i legendy. Tak samo eksportowane są panele
+poleceń `lista4 report` i `lista4 depth_seed_check`.
+`--output-dir=KATALOG` zmienia katalog nadrzędny, w którym powstaje nowa migawka.
+Zapisujemy `summary.csv` oraz wartości porównywanych logitów i BCE w CSV. Logity i BCE mają dodatkowo
+wykresy PNG 300 dpi oraz PDF. Kontrola gradientów zapisuje zwięzłą tabelę
+`comparison.csv` (maksymalne błędy dW, db, wag i biasów dla każdego przypadku)
+oraz szczegóły w `summary.csv`, `steps.csv` i `losses.csv`. Skrypty nie generują
+README, metadanych ani kopii danych i parametrów w katalogach wyników.
+`max_normalized_error <= 1` oznacza zgodność w tolerancji (`atol=1e-10`, `rtol=1e-8`
+dla float64; `atol=1e-6`, `rtol=1e-5` dla kontroli float32). Zera pozostają zerami
+także na wykresach. Przekroczenia tolerancji i wartości niefinitywne są raportowane.
+
+### Porównanie przebiegów uczenia
+
+Kontrolę wpływu inicjalizacji dla dwóch warstw ukrytych uruchomisz poleceniem
+`uv run lista4 depth_seed_check`. Kod znajduje się w
+`src/lista4/comparison/depth_seed_check.py`. Uruchamia trzy przebiegi na CPU
+(seedy 0, 1, 2; po 10 000 epok) i porównuje je z NumPy wskazanym w tabeli
+`src/lista4/results/comparison/report/comparison.csv`, która musi już istnieć.
+Zapisuje i nadpisuje wyniki w `src/lista4/results/comparison/depth_seed_check/`,
+w tym wykres PNG/PDF, historie, metryki, przetworzone dane i początkowe wagi.
+
+Po zapisaniu wyników PyTorch wygeneruj zestawienie bez ponownego treningu:
+
+```bash
+uv run lista4 report \
+  --torch-dir=src/lista4/results/comparison/11:05_18_10 \
+  --numpy-dir=src/lista3/results \
+  --output-dir=src/lista4/results/comparison/report
+```
+
+Raport zawiera cztery figury główne, aneks z krzywymi grup (PNG 300 dpi i PDF),
+zbiorczy `report.pdf`,
+`comparison.csv`, `coverage.csv` i `sources.json`.
+Wyniki końcowe obejmują wyłącznie ukończone pary
+o zgodnych konfiguracjach i budżetach epok. Braki i niepoprawne CSV są opisane
+w `coverage.csv`, więc raport można wygenerować również z niepełnych wyników.
+
+Legacy CSV PyTorch nie zawierają metadanych: raport korzysta z jawnej mapy
+36 wariantów dla 25 cech, 242/61 próbek, seedu modelu 0 i podziału 42.
+Przy innych ustawieniach należy najpierw uaktualnić mapę w `report_data.py`.
+To porównanie pojedynczych realizacji: NumPy i PyTorch mają inne generatory
+losowe oraz precyzję obliczeń, a dla skrajnych predykcji różni się obliczanie BCE.
+
+Katalog wyjściowy musi być nowy lub pusty i oddzielony od danych wejściowych.
+Kolejną migawkę po zakończeniu treningu zapisz pod nową nazwą, np.
+`--output-dir=src/lista4/results/comparison/report_complete`, aby nie mieszać wykresów z różnych uruchomień.
+
+Wykresy, tabele i zbiorczy PDF pozostają w `src/lista4/results/comparison/`.
+Katalog `reports/` jest przeznaczony na gotowe raporty `.docx`.
+
 ## Lista 3 — eksperymenty MLP i regresji logistycznej
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m lista3.run_test
+uv run lista3 tests
 ```
 
 Domyślnie uruchamiamy 10 000 epok, seed `0`, learning rate `0.01`, full-batch,
@@ -28,7 +160,7 @@ Regresja pojawia się wyłącznie po włączeniu odpowiednich grup porównania m
 ### test_case2 — batchowanie, inicjalizacja i optymalizator
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m lista3.run_test --test-case test_case2
+uv run lista3 tests --test-case=test_case2
 ```
 
 Drugi przypadek korzysta z tego samego runnera, preprocessingu i zapisu wyników.
@@ -179,7 +311,7 @@ aktualizacji na epokę i wykonanych aktualizacji. Dla He pojedyncze
 Opcje: `--test-case {test_case1,test_case2}`, `--epochs N`, `--seed N`,
 `--metric-interval N` i `--output-dir DIR`.
 Pobranie Heart Disease wymaga dostępu do UCI. Po instalacji pakietu dostępna
-jest także komenda `lista3_tests`. Dotychczasowy pojedynczy eksperyment można
+jest komenda `uv run lista3 tests`. Dotychczasowy pojedynczy eksperyment można
 wykonać przez `from lista3.run_test import run_test; run_test(epoch_count=2000)`.
 
 Nie stosujemy early stopping ani wyboru najlepszej epoki na teście. Raportujemy
@@ -212,7 +344,7 @@ PYTHONPATH=src MPLBACKEND=Agg .venv/bin/python -m unittest discover -s tests -v
 ## Lista 2 — zapisane wyniki
 
 ```bash
-PYTHONPATH=src .venv/bin/python -m lista2.summary_barplots path/to/summary.csv
+uv run lista2 summary_barplots path/to/summary.csv
 ```
 
 Skrypt zapisuje trzy PNG (F-score, precision, recall) w `barplots/<timestamp>/`
@@ -221,3 +353,55 @@ zawężoną oś Y dopasowaną do danych. Nie powtarza uczenia ani nie zmienia CS
 
 Opcje: `--full-scale` ustawia oś Y od zera, `--exclude-baseline` pomija wspólny
 baseline, a `--output-dir DIR` zmienia katalog główny zapisu wykresów.
+
+### Baseline CIFAR-10 (lista 4)
+
+```bash
+uv run lista4 baseline
+uv run lista4 baseline --epochs=20 --batch-size=128 --learning-rate=0.001 --seed=0 --device=cpu
+```
+
+Baseline wykorzystuje `NeuralNetwork`, `train_one_epoch` i `evaluate(task='multiclass')`.
+Jest to MLP `3072 → 512 → 256 → 10` z ReLU, spłaszczaniem obrazów RGB 32×32
+oraz stratą `CrossEntropyLoss`. Wyjście zawiera logity, a klasę wybiera `argmax`.
+Domyślnie używa Adam, 20 epok, batcha 128 i seeda 0. `--device=auto` wybiera CUDA,
+jeżeli jest dostępna; w przeciwnym razie CPU. Można też wskazać `--device=cuda`.
+
+CIFAR-10 jest pobierany do `data/CIFAR10` (opcjonalnie `--data-dir=KATALOG`).
+Oficjalne 50 000 próbek treningowych dzielimy ze stratyfikacją na 45 000 treningowych
+oraz 5000 walidacyjnych. Obrazy skalujemy do `[0,1]`, a następnie normalizujemy
+średnią i odchyleniem `0.5` w każdym kanale, bez augmentacji. Próbki są mieszane
+wyłącznie podczas treningu. Ostatni niepełny batch nie jest odrzucany.
+
+Model wybierany jest według najmniejszej straty walidacyjnej, z uwzględnieniem
+stanu przed treningiem (epoka 0). Oficjalny zbiór testowy (10 000 obrazów) służy
+do końcowej oceny wybranego modelu, nie do wyboru epoki ani hiperparametrów.
+`accuracy` jest odsetkiem poprawnych odpowiedzi; F1, precision i recall są
+makrośrednimi dla wszystkich 10 klas. Ten sam seed odtwarza podział danych,
+inicjalizację i kolejność batchy, ale nie gwarantuje identycznych bitowo wyników
+na różnych urządzeniach i wersjach bibliotek.
+
+Każde uruchomienie tworzy osobny katalog w `src/lista4/results/baseline/`
+(opcjonalnie pod `--output-dir=KATALOG`) z plikami:
+
+- `history.csv`: strata, accuracy i makrośredni F1 (`train_f1_score_avg`,
+  `validation_f1_score_avg`) po każdej epoce oraz średnia
+  strata batchy w trakcie aktualizacji (`mean_batch_loss`, brak dla epoki 0).
+- `metrics.csv`: końcowe metryki testowe oraz numer wybranej epoki.
+- `best_model.pt`: `state_dict`, konfiguracja, nazwy klas, epoka i strata walidacyjna.
+- `confusion_matrix.csv`: wiersze to klasy rzeczywiste, kolumny — przewidywane.
+- `loss.png/pdf`, `accuracy.png/pdf`, `f1_score_avg.png/pdf`,
+  `confusion_matrix.png/pdf`: wykresy do raportu.
+
+Odtworzenie modelu do dalszych eksperymentów:
+
+```python
+import torch
+from lista4.baseline.run_baseline import build_model
+
+checkpoint = torch.load('KATALOG_WYNIKOW/best_model.pt', map_location='cpu', weights_only=True)
+model = build_model()
+model.load_state_dict(checkpoint['state_dict'])
+model.eval()
+# Dane wejściowe muszą mieć tę samą transformację co przy treningu.
+```
