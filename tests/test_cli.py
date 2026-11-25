@@ -22,7 +22,7 @@ class CommandTests(unittest.TestCase):
                    metadata.distribution('sieci-neuron').entry_points
                    if entry.group == 'console_scripts'}
         self.assertEqual(entries, {name: f'{name}.cli:main'
-                                  for name in ['lista1', 'lista2', 'lista3', 'lista4', 'utils']})
+                                  for name in ['lista1', 'lista2', 'lista3', 'lista4', 'lista5', 'utils']})
 
     def test_commands_dispatch_without_training(self):
         cases = [
@@ -67,6 +67,31 @@ class CommandTests(unittest.TestCase):
             with self.subTest(args=args), patch('lista3.run_test.run_tests') as run:
                 with self.assertRaises(ValueError):
                     invoke(main, ['tests', *args])
+                run.assert_not_called()
+
+    def test_lista5_runs_only_selected_architecture_group(self):
+        main = import_module('lista5.cli').main
+        expected = {
+            'baseline': ('cnn_baseline',),
+            'channels': ('channels_16', 'channels_48'),
+            'depth': ('depth_2', 'depth_4'),
+            'kernels': ('kernel_1', 'kernel_5'),
+        }
+        for group, variant_ids in expected.items():
+            with self.subTest(group=group), patch('lista5.architecture.run.run_architecture') as run:
+                invoke(main, ['architecture', f'--group={group}'])
+                run.assert_called_once()
+                variants, groups, config = run.call_args.args
+                self.assertEqual(tuple(variant.id for variant in variants), variant_ids)
+                self.assertEqual(tuple(entry.id for entry in groups), (group,))
+                self.assertEqual(config.seeds, (0,))
+
+    def test_lista5_requires_known_architecture_group(self):
+        main = import_module('lista5.cli').main
+        for args in ([], ['--group=unknown']):
+            with self.subTest(args=args), patch('lista5.architecture.run.run_architecture') as run:
+                with self.assertRaisesRegex(SystemExit, 'baseline, channels, depth, kernels'):
+                    invoke(main, ['architecture', *args])
                 run.assert_not_called()
 
     def test_paths_and_booleans_reach_plotting_function(self):

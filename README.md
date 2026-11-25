@@ -405,3 +405,53 @@ model.load_state_dict(checkpoint['state_dict'])
 model.eval()
 # Dane wejściowe muszą mieć tę samą transformację co przy treningu.
 ```
+
+## Lista 5.1 — porównywanie architektur CNN
+
+Wymagana flaga `--group` wybiera jedną grupę. Baseline CNN trenujemy osobno
+i porównujemy jego zapisane wyniki z wynikami pozostałych grup.
+
+```bash
+uv run lista5 architecture --group=baseline
+uv run lista5 architecture --group=channels
+uv run lista5 architecture --group=depth
+uv run lista5 architecture --group=kernels
+
+uv run lista5 architecture_report KATALOG_URUCHOMIENIA
+uv run lista5 architecture_test KATALOG_URUCHOMIENIA/runs/WARIANT/0/best_model.pt
+```
+
+| Grupa | Modele |
+|---|---|
+| `baseline` | Kanały 32–32–64 i filtry 3×3 |
+| `channels` | Kanały 16–16–32 lub 48–48–96 |
+| `depth` | Dwie lub cztery konwolucje |
+| `kernels` | Filtry 1×1 lub 5×5 we wszystkich konwolucjach |
+
+Domyślnie każda grupa korzysta z 20 epok, batch size 128, learning rate 0.001
+i seedu modelu 0. Do porównania użyj tego samego urządzenia i tych samych
+ustawień we wszystkich czterech wywołaniach. Konwolucje korzystają z
+inicjalizacji He normal, klasyfikator z Xavier uniform, a biasy startują od
+zera. Przy tym samym seedzie warstwy o tej samej roli i wymiarach zaczynają
+od identycznych wag.
+
+Porównania wykorzystują podział CIFAR-10 z listy 4 i Adam bez weight decay.
+Seed podziału (`--split-seed=0`) jest niezależny od seedów modeli. Dla każdego
+seedu runner resetuje generator tasowania przed treningiem kolejnego wariantu.
+Po każdej epoce, w tym epoce 0, mierzy metryki całego treningu i walidacji
+w trybie `eval`. Trenuje przez wszystkie zadane epoki. Przy równej stracie
+walidacyjnej checkpoint `best_model.pt` zachowuje wcześniejszą epokę.
+
+Każde uruchomienie zapisuje konfigurację, indeksy podziału, `groups.csv`,
+`summary.csv` oraz historie i checkpointy w osobnym podkatalogu
+`src/lista5/results/architecture/`. Dodatnia luka oznacza wyższą stratę
+na walidacji lub niższą wartość metryki klasyfikacji na walidacji.
+Wykresy PNG i PDF można odtworzyć z katalogu wynikowego bez treningu.
+
+MLP z listy 4 jest wczytywany z najnowszego dostępnego katalogu baseline’u.
+`--baseline-dir` pozwala wskazać konkretny katalog. Raport zapisuje jego
+historię i podsumowanie walidacyjne, a `config.json` zawiera źródło i różnice
+w warunkach treningu. Historyczny baseline ma jeden seed, więc przy wielu
+seedach odpowiada bezpośrednio tylko przebiegowi z tym samym seedem.
+Oficjalny test uruchamia się osobnym poleceniem dla wybranego checkpointu.
+Do odtworzenia modelu potrzebna jest jego oryginalna deklaracja w rejestrze.
