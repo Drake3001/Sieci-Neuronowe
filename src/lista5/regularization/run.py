@@ -17,8 +17,14 @@ from lista5.training import resolve_device, train_variant
 from .config import ADAMW_SETTINGS, select_trials, validate_roles
 
 
-def run_regularization(group, model_id, config, *, data_dir=None, output_dir=None):
+def run_regularization(group, model_id, config, *, data_dir=None, output_dir=None, trial_id=None):
     base, trials = select_trials(group, model_id)
+    if trial_id is not None:
+        matching = tuple(trial for trial in trials if trial.id == trial_id)
+        if not matching:
+            choices = ', '.join(trial.id for trial in trials)
+            raise ValueError(f'Nieznany wariant {trial_id!r} w grupie {group}. Dostępne: {choices}.')
+        trials = matching
     base_model = base.build()
     for trial in trials:
         validate_roles(base_model, trial.settings)

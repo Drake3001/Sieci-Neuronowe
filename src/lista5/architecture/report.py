@@ -23,7 +23,7 @@ def save_figure(fig, path):
         plt.close(fig)
 
 
-def plot_history(series, title, destination):
+def plot_history(series, title, destination, *, restart_epoch=None):
     destination.mkdir(parents=True, exist_ok=True)
     colors = plt.get_cmap('tab20').colors[2:]
     for metric, axis_label in [('loss', 'Cross-entropy'), ('accuracy', 'Accuracy'),
@@ -42,6 +42,10 @@ def plot_history(series, title, destination):
                 if values.notna().any():
                     ax.plot(history['epoch'], values, linestyle=style, color=color,
                             marker='.' if len(history) == 1 else None, label=label)
+        if restart_epoch is not None:
+            for ax in axes:
+                ax.axvline(restart_epoch, color='#475569', linestyle=':', linewidth=1.2,
+                           label=f'Restart AdamW po epoce {restart_epoch}')
         axes[0].set_ylabel(axis_label)
         handles, labels = axes[1].get_legend_handles_labels()
         if handles:

@@ -11,8 +11,10 @@ import pandas as pd
 import torch
 from torch import nn
 
+from lista4.shared import train_one_epoch
 from lista5.architecture.config import TrainingConfig
 from lista5.regularization.config import Regularization, TRIALS, Trial, select_trials, validate_roles
+from lista5.regularization.extend import extend_dropout
 from lista5.regularization.report import generate_report
 from lista5.regularization.run import run_regularization
 from lista5.training import build_model
@@ -20,6 +22,54 @@ from test_lista5_architecture import fake_data
 
 
 class RegularizationTests(unittest.TestCase):
+    def test_dropout_extension_loads_last_weights_and_numbers_only_new_epochs(self):
+        data = fake_data()
+        config = TrainingConfig(epochs=1, batch_size=32, device='cpu')
+        with (TemporaryDirectory() as tmp, redirect_stdout(StringIO()),
+              patch('lista5.data.load_cifar', return_value=data),
+              patch('lista5.regularization.extend.plot_history') as plot):
+            source = run_regularization('dropout', 'cnn_baseline', config, output_dir=tmp,
+                                        trial_id='dropout_050')
+            self.assertEqual(pd.read_csv(source / 'summary.csv').variant_id.tolist(), ['dropout_050'])
+            folder = source / 'runs/dropout_050/0'
+            original_history = (folder / 'history.csv').read_bytes()
+            checkpoint_path = folder / 'last_model.pt'
+            checkpoint = torch.load(checkpoint_path, weights_only=True)
+            original_checkpoint = checkpoint_path.read_bytes()
+            updates = []
+
+            def observe(loader, model, criterion, optimizer):
+                if not updates:
+                    self.assertIsInstance(optimizer, torch.optim.AdamW)
+                    self.assertFalse(optimizer.state)
+                    self.assertEqual(optimizer.param_groups[0]['lr'], 0.001)
+                    self.assertEqual(model.dropout.p, 0.50)
+                    for key, expected in checkpoint['state_dict'].items():
+                        torch.testing.assert_close(model.state_dict()[key], expected, rtol=0, atol=0)
+                updates.append(True)
+                return train_one_epoch(loader, model, criterion, optimizer)
+
+            with patch('lista5.training.train_one_epoch', side_effect=observe):
+                output = extend_dropout(checkpoint_path, additional_epochs=2, output_dir=tmp)
+            self.assertEqual(len(updates), 2)
+            self.assertNotEqual(output, source)
+            self.assertEqual((folder / 'history.csv').read_bytes(), original_history)
+            self.assertEqual(checkpoint_path.read_bytes(), original_checkpoint)
+            self.assertEqual(pd.read_csv(output / 'history.csv').epoch.tolist(), [0, 1, 2, 3])
+            best = torch.load(output / 'best_model.pt', weights_only=True)
+            last = torch.load(output / 'last_model.pt', weights_only=True)
+            self.assertIn(best['epoch'], (2, 3))
+            self.assertEqual(last['epoch'], 3)
+            self.assertTrue(last['extension']['optimizer_restarted'])
+            plot.assert_called_once()
+            self.assertEqual(plot.call_args.kwargs['restart_epoch'], 1)
+
+            with self.assertRaisesRegex(ValueError, 'last_model.pt'):
+                extend_dropout(folder / 'best_model.pt', output_dir=tmp)
+            torch.save(dict(checkpoint, validation_loss=-1), checkpoint_path)
+            with self.assertRaisesRegex(ValueError, 'Historia źródłowa'):
+                extend_dropout(checkpoint_path, output_dir=tmp)
+
     def test_empty_group_rejected_before_loading_data(self):
         with (patch.dict(TRIALS, {'dropout': ()}),
               patch('lista5.regularization.run.training_split') as split):

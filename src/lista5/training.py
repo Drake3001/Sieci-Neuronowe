@@ -46,7 +46,7 @@ def build_model(factory, seed, device):
 
 
 def train_variant(variant, seed, config, device, loaders, directory, metadata, *,
-                  optimizer_factory=torch.optim.Adam):
+                  optimizer_factory=torch.optim.Adam, starting_model=None, start_epoch=0):
     start = perf_counter()
     history = []
     best = None
@@ -55,13 +55,15 @@ def train_variant(variant, seed, config, device, loaders, directory, metadata, *
     checkpoint_seconds = 0.0
     status, error = 'completed', ''
     try:
-        model = build_model(variant.build, seed, device)
+        model = (build_model(variant.build, seed, device)
+                 if starting_model is None else starting_model)
         architecture = repr(model)
         parameter_count = sum(p.numel() for p in model.parameters())
         optimizer = optimizer_factory(model.parameters(), lr=config.learning_rate)
         criterion = nn.CrossEntropyLoss()
         updates, train_eval, validation = loaders
-        for epoch in range(config.epochs + 1):
+        first_epoch = 0 if starting_model is None else start_epoch + 1
+        for epoch in range(first_epoch, config.epochs + 1):
             batch_loss = train_one_epoch(updates, model, criterion, optimizer) if epoch else None
             row = {'epoch': epoch, 'mean_batch_loss': batch_loss}
             for split, loader in (('train', train_eval), ('validation', validation)):

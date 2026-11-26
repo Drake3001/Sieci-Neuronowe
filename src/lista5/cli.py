@@ -47,8 +47,8 @@ def architecture_test(checkpoint, device='auto', data_dir=None, output_dir=None)
 
 def regularization(epochs=20, batch_size=128, learning_rate=0.001, seeds=(0,),
                    split_seed=0, device='auto', data_dir=None, output_dir=None, *,
-                   group=None, model=None):
-    """Train one regularization group on the selected CNN architecture."""
+                   group=None, model=None, variant=None):
+    """Train a regularization group or select a single trial with --variant."""
     from .architecture.config import TrainingConfig
     from .regularization.run import run_regularization
 
@@ -56,10 +56,23 @@ def regularization(epochs=20, batch_size=128, learning_rate=0.001, seeds=(0,),
         seeds = (seeds,)
     try:
         config = TrainingConfig(epochs, batch_size, learning_rate, tuple(seeds), split_seed, device)
-        output = run_regularization(group, model, config, data_dir=data_dir, output_dir=output_dir)
+        output = run_regularization(group, model, config, data_dir=data_dir,
+                                    output_dir=output_dir, trial_id=variant)
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
     print(f'Wyniki: {output}')
+
+
+def regularization_extend(checkpoint, additional_epochs=20, output_dir=None):
+    """Continue Dropout p=0.50 from the final saved weights with a fresh AdamW."""
+    from .regularization.extend import extend_dropout
+
+    try:
+        output = extend_dropout(checkpoint, additional_epochs=additional_epochs,
+                                output_dir=output_dir)
+    except (ValueError, OSError, KeyError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki dogrywki: {output}')
 
 
 def regularization_report(*, baseline_dir=None, dropout_dir=None, weight_decay_dir=None,
@@ -81,6 +94,7 @@ def regularization_report(*, baseline_dir=None, dropout_dir=None, weight_decay_d
 def main():
     fire.Fire({'architecture': architecture, 'architecture_report': architecture_report,
                'architecture_test': architecture_test, 'regularization': regularization,
+               'regularization_extend': regularization_extend,
                'regularization_report': regularization_report})
 
 

@@ -519,3 +519,31 @@ stracie walidacyjnej danego modelu. Przeuczenie oceniamy również przez wzrost
 straty walidacyjnej od minimum do końca treningu oraz końcową lukę między
 treningiem a walidacją. `coverage.csv` pokazuje status przebiegów, również
 tych bez pełnych wyników. Wykresy PNG i PDF obejmują trening i walidację.
+
+### Dogrywka Dropout 0.50
+
+Aby sprawdzić ten sam wariant przez 40 epok bez restartu AdamW, uruchom od zera:
+
+```bash
+uv run lista5 regularization --group=dropout --model=cnn_baseline \
+  --variant=dropout_050 --epochs=40 --device=cuda:0
+```
+
+Porównaj epoki 20 i 40 w zapisanej historii tego przebiegu. Bez
+`--variant` polecenie trenuje wszystkie warianty wybranej grupy.
+
+Poniższe polecenie dodaje 20 epok do zapisanego przebiegu Dropout:
+
+```bash
+uv run lista5 regularization_extend \
+  src/lista5/results/regularization/20261126_140424_h5_qofos/runs/dropout_050/0/last_model.pt \
+  --additional-epochs=20
+```
+
+Polecenie ładuje końcowe wagi, zachowuje podział danych oraz urządzenie
+i tworzy świeży AdamW. Generatory losowe startują ponownie od zapisanego
+seedu. To dogrywka od wag z epoki 20, a jej wykres pokazuje miejsce restartu.
+W nowym katalogu w `src/lista5/results/regularization_extensions/` znajdziesz
+historię epok 0–40, porównanie punktów w `summary.csv` i checkpointy
+najlepszej oraz ostatniej epoki dogrywki. `--output-dir` zmienia katalog
+nadrzędny wyników.
