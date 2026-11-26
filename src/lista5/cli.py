@@ -91,11 +91,58 @@ def regularization_report(*, baseline_dir=None, dropout_dir=None, weight_decay_d
     print(f'Raport: {output}')
 
 
+def transfer_prepare(*, data_dir=None, weights_dir=None, cifar_archive=None, import_weights_dir=None):
+    """Verify local CIFAR-10 and prepare the two ImageNet weight files."""
+    from .transfer.assets import prepare_assets
+
+    try:
+        paths = prepare_assets(data_dir, weights_dir, cifar_archive, import_weights_dir)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None
+    for model, path in paths.items():
+        print(f'{model}: {path}')
+
+
+def transfer_smoke(*, data_dir=None, weights_dir=None):
+    """Check both transfer models at 32×32 and 224×224 on CPU, offline."""
+    from .transfer.smoke import run_smoke
+
+    try:
+        run_smoke(data_dir=data_dir, weights_dir=weights_dir)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from None
+
+
+def transfer_train(config, *, data_dir=None, weights_dir=None, device='auto', output_dir=None):
+    """Train one transfer experiment from a JSON configuration, offline."""
+    from .transfer.run import read_config, run_training
+
+    try:
+        output = run_training(read_config(config), data_dir=data_dir, weights_dir=weights_dir,
+                              device=device, output_dir=output_dir)
+    except (ValueError, OSError, RuntimeError, FloatingPointError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki: {output}')
+
+
+def transfer_test(checkpoint, *, data_dir=None, device='auto', output_dir=None):
+    """Evaluate a transfer checkpoint on the official CIFAR-10 test split, offline."""
+    from .transfer.run import run_evaluation
+
+    try:
+        output = run_evaluation(checkpoint, data_dir=data_dir, device=device, output_dir=output_dir)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki testu: {output}')
+
+
 def main():
     fire.Fire({'architecture': architecture, 'architecture_report': architecture_report,
                'architecture_test': architecture_test, 'regularization': regularization,
                'regularization_extend': regularization_extend,
-               'regularization_report': regularization_report})
+               'regularization_report': regularization_report,
+               'transfer_prepare': transfer_prepare, 'transfer_smoke': transfer_smoke,
+               'transfer_train': transfer_train, 'transfer_test': transfer_test})
 
 
 if __name__ == '__main__':

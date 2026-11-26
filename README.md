@@ -547,3 +547,45 @@ W nowym katalogu w `src/lista5/results/regularization_extensions/` znajdziesz
 historię epok 0–40, porównanie punktów w `summary.csv` i checkpointy
 najlepszej oraz ostatniej epoki dogrywki. `--output-dir` zmienia katalog
 nadrzędny wyników.
+## Lista 5.2 — transfer learning na CIFAR-10
+
+Jednorazowo przygotuj dane i wagi, a następnie uruchom próbę na CPU:
+
+```bash
+uv run lista5 transfer_prepare
+uv run --offline --no-sync lista5 transfer_smoke
+```
+
+`transfer_prepare` weryfikuje CIFAR-10 w `data/CIFAR10/` i zapisuje oficjalne
+wagi ImageNet dla ResNet18 i MobileNetV3 Small w `downloads/lista5_2/` (ok. 57 MB
+łącznie). Poprawny lokalny cache jest używany ponownie. Przerwany transfer
+pozostawia plik `.part` do wznowienia. Jeśli CDN jest niedostępny, opcja
+`--import-weights-dir=KATALOG` przyjmuje oba oryginalne pliki
+`resnet18-f37072fd.pth` i `mobilenet_v3_small-047dcff4.pth`. Na świeżej
+instalacji można wskazać oryginalne archiwum `cifar-10-python.tar.gz` przez
+`--cifar-archive=PLIK`. `--data-dir` i `--weights-dir` zmieniają katalogi danych i wag.
+Próba sprawdza oba modele przy 32×32 i 224×224, w tym aktualizację głowy,
+zamrożenie ekstraktora i odczyt checkpointu.
+
+```bash
+uv run --offline --no-sync lista5 transfer_train KONFIGURACJA.json
+uv run --offline --no-sync lista5 transfer_test KATALOG_URUCHOMIENIA/best_model.pt
+```
+
+Każde uruchomienie treningu odpowiada jednej konfiguracji JSON:
+
+| Pola | Znaczenie |
+| --- | --- |
+| `model`, `image_size` | `resnet18` lub `mobilenet_v3_small`, wejście 32 lub 224 |
+| `epochs`, `batch_size`, `seed`, `split_seed` | Liczba epok, rozmiar partii (min. 2), seed modelu i seed podziału danych |
+| `frozen_epochs`, `head_lr` | Liczba początkowych epok z zamrożonym ekstraktorem, learning rate głowy |
+| `extractor_lr` | Wymagany, jeśli ekstraktor jest odblokowywany |
+| `head_hidden_size` | Opcjonalny rozmiar warstwy ukrytej. Bez pola głowa jest liniowa |
+| `train_per_class`, `validation_per_class` | Opcjonalne limity obrazów na klasę w odpowiednich podziałach |
+
+Trening i test przyjmują `--device=auto`, `cpu` lub `cuda`. Trening zapisuje
+konfigurację, indeksy podziału, historię i checkpoint wybrany według straty
+walidacyjnej w `src/lista5/results/transfer/`. Przy 32×32 z odblokowywanym
+ekstraktorem trening pomija ostatnią partię, jeśli miałaby tylko jeden obraz.
+Test odtwarza model z checkpointu, ocenia pełny oficjalny zbiór testowy
+i zapisuje `metrics.csv` (m.in. accuracy i macro-F1) oraz `confusion_matrix.csv`.
