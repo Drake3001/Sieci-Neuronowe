@@ -24,12 +24,15 @@ def architecture(epochs=20, batch_size=128, learning_rate=0.001, seeds=(0,),
     print(f'Wyniki: {output}')
 
 
-def architecture_report(run_dir):
+def architecture_report(run_dir, *, cnn_baseline_dir=None, output_dir=None):
     """Rebuild the plots in an existing architecture run directory."""
     from .architecture.report import generate_report
 
-    generate_report(run_dir)
-    print(f'Wykresy: {run_dir}')
+    try:
+        generate_report(run_dir, cnn_baseline_dir=cnn_baseline_dir, output_dir=output_dir)
+    except (ValueError, OSError, KeyError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wykresy: {output_dir or run_dir}')
 
 
 def architecture_test(checkpoint, device='auto', data_dir=None, output_dir=None):

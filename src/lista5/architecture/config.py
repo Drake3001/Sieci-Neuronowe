@@ -67,8 +67,10 @@ VARIANTS = (
     Variant('cnn_baseline', 'CNN 32–32–64, 3×3', build_cnn),
     Variant('channels_16', 'Kanały 16–16–32', partial(build_cnn, width=16)),
     Variant('channels_48', 'Kanały 48–48–96', partial(build_cnn, width=48)),
+    Variant('depth_1', '1 konwolucja', partial(build_cnn, depth=1)),
     Variant('depth_2', '2 konwolucje', partial(build_cnn, depth=2)),
     Variant('depth_4', '4 konwolucje', partial(build_cnn, depth=4)),
+    Variant('depth_5', '5 konwolucji', partial(build_cnn, depth=5)),
     Variant('kernel_1', 'Filtry 1×1', partial(build_cnn, kernel_size=1)),
     Variant('kernel_5', 'Filtry 5×5', partial(build_cnn, kernel_size=5)),
 )
@@ -76,7 +78,7 @@ VARIANTS = (
 GROUPS = (
     Group('baseline', 'Baseline CNN', ('cnn_baseline',)),
     Group('channels', 'Liczba kanałów', ('channels_16', 'channels_48')),
-    Group('depth', 'Liczba konwolucji', ('depth_2', 'depth_4')),
+    Group('depth', 'Liczba konwolucji', ('depth_1', 'depth_5')),
     Group('kernels', 'Rozmiar filtra', ('kernel_1', 'kernel_5')),
 )
 

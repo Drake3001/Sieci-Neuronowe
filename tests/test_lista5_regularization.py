@@ -12,7 +12,7 @@ import torch
 from torch import nn
 
 from lista5.architecture.config import TrainingConfig
-from lista5.regularization.config import Regularization, TRIALS, Trial, select_trials
+from lista5.regularization.config import Regularization, TRIALS, Trial, select_trials, validate_roles
 from lista5.regularization.report import generate_report
 from lista5.regularization.run import run_regularization
 from lista5.training import build_model
@@ -21,10 +21,41 @@ from test_lista5_architecture import fake_data
 
 class RegularizationTests(unittest.TestCase):
     def test_empty_group_rejected_before_loading_data(self):
-        with patch('lista5.regularization.run.training_split') as split:
+        with (patch.dict(TRIALS, {'dropout': ()}),
+              patch('lista5.regularization.run.training_split') as split):
             with self.assertRaisesRegex(ValueError, 'Brak wariantów grupy dropout'):
                 run_regularization('dropout', 'cnn_baseline', TrainingConfig())
             split.assert_not_called()
+
+    def test_experiment_matrix_for_cnn_baseline(self):
+        expected = {
+            'baseline': {'baseline': (0.0, 0.0, ())},
+            'dropout': {
+                'dropout_025': (0.25, 0.0, ()),
+                'dropout_050': (0.50, 0.0, ()),
+            },
+            'weight_decay': {
+                'decay_001': (0.0, 0.01, ()),
+                'decay_010': (0.0, 0.10, ()),
+            },
+            'batch_norm': {
+                'bn_final': (0.0, 0.0, ('final',)),
+                'bn_all': (0.0, 0.0, ('stem', 'middle', 'final')),
+            },
+        }
+        self.assertEqual(set(TRIALS), set(expected))
+        for group, variants in expected.items():
+            with self.subTest(group=group):
+                base, trials = select_trials(group, 'cnn_baseline')
+                model = base.build()
+                actual = {}
+                for trial in trials:
+                    settings = trial.settings
+                    validate_roles(model, settings)
+                    actual[trial.id] = (
+                        settings.dropout_p, settings.weight_decay, settings.batch_norm_roles,
+                    )
+                self.assertEqual(actual, variants)
 
     def test_model_modes_and_common_initial_weights(self):
         base, _ = select_trials('baseline', 'cnn_baseline')

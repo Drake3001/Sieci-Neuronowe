@@ -45,14 +45,16 @@ class ArchitectureTests(unittest.TestCase):
             'cnn_baseline': 69_610,
             'channels_16': 27_898,
             'channels_48': 125_146,
+            'depth_1': 42_762,
             'depth_2': 60_362,
             'depth_4': 78_858,
+            'depth_5': 88_106,
             'kernel_1': 44_266,
             'kernel_5': 120_298,
         }
         self.assertCountEqual(
             [variant_id for group in GROUPS for variant_id in group.variants],
-            counts.keys(),
+            counts.keys() - {'depth_2', 'depth_4'},
         )
         for variant in VARIANTS:
             with self.subTest(variant=variant.id):

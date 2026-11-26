@@ -74,7 +74,7 @@ class CommandTests(unittest.TestCase):
         expected = {
             'baseline': ('cnn_baseline',),
             'channels': ('channels_16', 'channels_48'),
-            'depth': ('depth_2', 'depth_4'),
+            'depth': ('depth_1', 'depth_5'),
             'kernels': ('kernel_1', 'kernel_5'),
         }
         for group, variant_ids in expected.items():

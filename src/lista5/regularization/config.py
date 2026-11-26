@@ -66,9 +66,20 @@ class Trial:
 
 TRIALS: dict[str, tuple[Trial, ...]] = {
     'baseline': (Trial('baseline', 'CNN bez regularyzacji', Regularization()),),
-    'dropout': (),
-    'weight_decay': (),
-    'batch_norm': (),
+    'dropout': (
+        Trial('dropout_025', 'Dropout p=0.25', Regularization(dropout_p=0.25)),
+        Trial('dropout_050', 'Dropout p=0.50', Regularization(dropout_p=0.50)),
+    ),
+    'weight_decay': (
+        Trial('decay_001', 'Weight decay 0.01', Regularization(weight_decay=0.01)),
+        Trial('decay_010', 'Weight decay 0.10', Regularization(weight_decay=0.10)),
+    ),
+    'batch_norm': (
+        Trial('bn_final', 'BatchNorm po ostatniej konwolucji',
+              Regularization(batch_norm_roles=('final',))),
+        Trial('bn_all', 'BatchNorm po każdej konwolucji',
+              Regularization(batch_norm_roles=('stem', 'middle', 'final'))),
+    ),
 }
 
 

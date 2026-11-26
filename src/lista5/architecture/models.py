@@ -6,23 +6,29 @@ import torch
 from torch import nn
 
 
-LAYER_ROLES = ('stem', 'middle', 'extra', 'final', 'classifier')
+LAYER_ROLES = ('stem', 'middle', 'extra', 'final', 'classifier', 'extra2')
 
 
 def build_cnn(width=32, depth=3, kernel_size=3):
+    if depth not in (1, 2, 3, 4, 5):
+        raise ValueError('depth must be between 1 and 5')
     model_seed = torch.initial_seed()
-    convolution_specs = [('stem', 3, width)]
+    convolution_specs = [('stem', 3, width)] if depth > 1 else []
     if depth >= 3:
         convolution_specs.append(('middle', width, width))
-    if depth == 4:
+    if depth >= 4:
         convolution_specs.append(('extra', width, width))
-    convolution_specs.append(('final', width, 2 * width))
+    if depth == 5:
+        convolution_specs.append(('extra2', width, width))
+    convolution_specs.append(('final', width if depth > 1 else 3, 2 * width))
 
     layers = OrderedDict()
     for role, in_channels, out_channels in convolution_specs:
         layers[role] = nn.Conv2d(in_channels, out_channels, kernel_size,
                                  padding=(kernel_size - 1) // 2)
         layers[f'{role}_relu'] = nn.ReLU()
+        if depth == 1:
+            layers['stem_pool'] = nn.MaxPool2d(2)
         if role in ('stem', 'final'):
             layers[f'{role}_pool'] = nn.MaxPool2d(2)
     layers['flatten'] = nn.Flatten()

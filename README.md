@@ -425,8 +425,14 @@ uv run lista5 architecture_test KATALOG_URUCHOMIENIA/runs/WARIANT/0/best_model.p
 |---|---|
 | `baseline` | Kanały 32–32–64 i filtry 3×3 |
 | `channels` | Kanały 16–16–32 lub 48–48–96 |
-| `depth` | Dwie lub cztery konwolucje |
+| `depth` | Jedna lub pięć konwolucji |
 | `kernels` | Filtry 1×1 lub 5×5 we wszystkich konwolucjach |
+
+W wariancie z jedną konwolucją warstwa `3→64` poprzedza oba poolingi.
+W wariancie z pięcioma konwolucjami dokładamy dwie środkowe warstwy `32→32`
+względem baseline’u. W obu przypadkach klasyfikator zachowuje wejście
+o rozmiarze 4096. Wcześniejsze warianty z dwiema i czterema konwolucjami
+pozostają dostępne przy odtwarzaniu zapisanych modeli.
 
 Domyślnie każda grupa korzysta z 20 epok, batch size 128, learning rate 0.001
 i seedu modelu 0. Do porównania użyj tego samego urządzenia i tych samych
@@ -448,9 +454,21 @@ Każde uruchomienie zapisuje konfigurację, indeksy podziału, `groups.csv`,
 na walidacji lub niższą wartość metryki klasyfikacji na walidacji.
 Wykresy PNG i PDF można odtworzyć z katalogu wynikowego bez treningu.
 
+Wykresy grup i wariantów pokazują wspólny baseline CNN jako niebieską
+przerywaną linię. Raport szuka najnowszego zgodnego przebiegu `cnn_baseline`
+w sąsiednich katalogach wynikowych. Możesz też wskazać go wprost:
+
+```bash
+uv run lista5 architecture_report KATALOG_GRUPY \
+  --cnn-baseline-dir=KATALOG_BASELINE_CNN --output-dir=KATALOG_WYKRESOW
+```
+
+Raport sprawdza seed, indeksy podziału i ustawienia treningu. Bez
+`--output-dir` zapisuje wykresy w katalogu przebiegu.
+
 MLP z listy 4 jest wczytywany z najnowszego dostępnego katalogu baseline’u.
 `--baseline-dir` pozwala wskazać konkretny katalog. Raport zapisuje jego
-historię i podsumowanie walidacyjne, a `config.json` zawiera źródło i różnice
+historię i podsumowanie walidacyjne w CSV, a `config.json` zawiera źródło i różnice
 w warunkach treningu. Historyczny baseline ma jeden seed, więc przy wielu
 seedach odpowiada bezpośrednio tylko przebiegowi z tym samym seedem.
 Oficjalny test uruchamia się osobnym poleceniem dla wybranego checkpointu.
@@ -458,26 +476,34 @@ Do odtworzenia modelu potrzebna jest jego oryginalna deklaracja w rejestrze.
 
 ## Lista 5.1 — porównywanie regularyzacji
 
-Polecenie `regularization` wymaga nazwy grupy i identyfikatora architektury z
-rejestru CNN. Poniżej `cnn_baseline` jest przykładem identyfikatora. Użyj
-tej samej architektury i tych samych ustawień we wszystkich wywołaniach.
+Zestaw obejmuje siedem przebiegów na `cnn_baseline`. Każdy model startuje od
+zera. Używamy jednego podziału CIFAR-10 (`split_seed=0`), seedu modelu `0`,
+20 epok, batcha `128` i AdamW z learning rate `0.001`. Uruchom wszystkie
+grupy na tym samym urządzeniu.
 
 ```bash
 uv run lista5 regularization --group=baseline --model=cnn_baseline
+uv run lista5 regularization --group=dropout --model=cnn_baseline
+uv run lista5 regularization --group=weight_decay --model=cnn_baseline
+uv run lista5 regularization --group=batch_norm --model=cnn_baseline
 ```
 
-Baseline tej części używa AdamW z `weight_decay=0`, bez Dropout i BatchNorm.
-Grupy `dropout`, `weight_decay` i `batch_norm` uruchamiasz osobno po dodaniu
-wariantów do `TRIALS` w `src/lista5/regularization/config.py`. Każda deklaracja
-`Trial` zawiera identyfikator, etykietę i jedno ustawienie w `Regularization`:
-`dropout_p`, `weight_decay` albo `batch_norm_roles`. Możliwe role konwolucji
-to `stem`, `middle`, `extra` i `final`, zależnie od głębokości CNN.
+| Grupa | Warianty |
+|---|---|
+| `baseline` | `baseline`: weight decay 0, bez Dropout i BatchNorm |
+| `dropout` | `dropout_025`, `dropout_050`: p = 0.25 lub 0.50 przed ostatnią warstwą liniową |
+| `weight_decay` | `decay_001`, `decay_010`: weight decay 0.01 lub 0.10 |
+| `batch_norm` | `bn_final`, `bn_all`: BatchNorm przed ReLU po ostatniej albo po każdej konwolucji |
+
+Każdy wariant zmienia jeden czynnik względem baseline’u. Deklaracje są w
+`src/lista5/regularization/config.py`.
 
 ```bash
-uv run lista5 regularization --group=dropout --model=cnn_baseline
 uv run lista5 regularization_report \
   --baseline-dir=KATALOG_BASELINE \
-  --dropout-dir=KATALOG_DROPOUT
+  --dropout-dir=KATALOG_DROPOUT \
+  --weight-decay-dir=KATALOG_WEIGHT_DECAY \
+  --batch-norm-dir=KATALOG_BATCH_NORM
 ```
 
 Raport wymaga katalogu baseline’u i co najmniej jednego katalogu techniki.
@@ -489,5 +515,7 @@ trafiają do `src/lista5/results/regularization/`, a raporty do
 Raport sprawdza zgodność warunków i łączy przebiegi według seedu.
 `comparison.csv` podaje wartości wariantu i baseline’u oraz ich różnicę
 (wariant minus baseline). Accuracy i macro F1 odczytujemy z epoki o najmniejszej
-stracie walidacyjnej danego modelu. `coverage.csv` pokazuje status przebiegów,
-również tych bez pełnych wyników. Wykresy PNG i PDF obejmują trening i walidację.
+stracie walidacyjnej danego modelu. Przeuczenie oceniamy również przez wzrost
+straty walidacyjnej od minimum do końca treningu oraz końcową lukę między
+treningiem a walidacją. `coverage.csv` pokazuje status przebiegów, również
+tych bez pełnych wyników. Wykresy PNG i PDF obejmują trening i walidację.
