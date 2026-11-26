@@ -42,9 +42,43 @@ def architecture_test(checkpoint, device='auto', data_dir=None, output_dir=None)
     print(f'Wyniki testu: {output}')
 
 
+def regularization(epochs=20, batch_size=128, learning_rate=0.001, seeds=(0,),
+                   split_seed=0, device='auto', data_dir=None, output_dir=None, *,
+                   group=None, model=None):
+    """Train one regularization group on the selected CNN architecture."""
+    from .architecture.config import TrainingConfig
+    from .regularization.run import run_regularization
+
+    if isinstance(seeds, int):
+        seeds = (seeds,)
+    try:
+        config = TrainingConfig(epochs, batch_size, learning_rate, tuple(seeds), split_seed, device)
+        output = run_regularization(group, model, config, data_dir=data_dir, output_dir=output_dir)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki: {output}')
+
+
+def regularization_report(*, baseline_dir=None, dropout_dir=None, weight_decay_dir=None,
+                          batch_norm_dir=None, output_dir=None):
+    """Compare saved regularization groups with a saved AdamW baseline."""
+    from .regularization.report import generate_report
+
+    if not baseline_dir:
+        raise SystemExit('Wskaż katalog baseline AdamW przez --baseline-dir')
+    try:
+        output = generate_report(baseline_dir, dropout_dir=dropout_dir,
+                                 weight_decay_dir=weight_decay_dir, batch_norm_dir=batch_norm_dir,
+                                 output_dir=output_dir)
+    except (ValueError, OSError, KeyError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Raport: {output}')
+
+
 def main():
     fire.Fire({'architecture': architecture, 'architecture_report': architecture_report,
-               'architecture_test': architecture_test})
+               'architecture_test': architecture_test, 'regularization': regularization,
+               'regularization_report': regularization_report})
 
 
 if __name__ == '__main__':

@@ -45,7 +45,8 @@ def build_model(factory, seed, device):
     return model
 
 
-def train_variant(variant, seed, config, device, loaders, directory, metadata):
+def train_variant(variant, seed, config, device, loaders, directory, metadata, *,
+                  optimizer_factory=torch.optim.Adam):
     start = perf_counter()
     history = []
     best = None
@@ -57,7 +58,7 @@ def train_variant(variant, seed, config, device, loaders, directory, metadata):
         model = build_model(variant.build, seed, device)
         architecture = repr(model)
         parameter_count = sum(p.numel() for p in model.parameters())
-        optimizer = torch.optim.Adam(model.parameters(), lr=config.learning_rate, weight_decay=0)
+        optimizer = optimizer_factory(model.parameters(), lr=config.learning_rate)
         criterion = nn.CrossEntropyLoss()
         updates, train_eval, validation = loaders
         for epoch in range(config.epochs + 1):
@@ -88,9 +89,9 @@ def train_variant(variant, seed, config, device, loaders, directory, metadata):
     except Exception as exc:
         status, error = 'failed', f'{type(exc).__name__}: {exc}'
         print(f'{variant.id} [{seed}]: {error}', flush=True)
-
-    elapsed = perf_counter() - start - checkpoint_seconds
-    pd.DataFrame(history, columns=HISTORY_COLUMNS).to_csv(directory / 'history.csv', index=False)
+    finally:
+        elapsed = perf_counter() - start - checkpoint_seconds
+        pd.DataFrame(history, columns=HISTORY_COLUMNS).to_csv(directory / 'history.csv', index=False)
     return dict(status=status, error=error, parameter_count=parameter_count,
                 architecture=architecture, training_seconds=elapsed,
                 **summarize(best, history[-1] if history else None))

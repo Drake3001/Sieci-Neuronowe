@@ -1,0 +1,119 @@
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import pandas as pd
+import torch
+from torch import nn
+
+from lista5.architecture.config import TrainingConfig
+from lista5.regularization.config import Regularization, TRIALS, Trial, select_trials
+from lista5.regularization.report import generate_report
+from lista5.regularization.run import run_regularization
+from lista5.training import build_model
+from test_lista5_architecture import fake_data
+
+
+class RegularizationTests(unittest.TestCase):
+    def test_empty_group_rejected_before_loading_data(self):
+        with patch('lista5.regularization.run.training_split') as split:
+            with self.assertRaisesRegex(ValueError, 'Brak wariantów grupy dropout'):
+                run_regularization('dropout', 'cnn_baseline', TrainingConfig())
+            split.assert_not_called()
+
+    def test_model_modes_and_common_initial_weights(self):
+        base, _ = select_trials('baseline', 'cnn_baseline')
+        device = torch.device('cpu')
+        control = build_model(base.build, 0, device)
+        dropout_settings = Regularization(dropout_p=0.5)
+        bn_settings = Regularization(batch_norm_roles=('middle',))
+        dropout = build_model(lambda: dropout_settings.build_model(base.build), 0, device)
+        normalized = build_model(lambda: bn_settings.build_model(base.build), 0, device)
+        for model in (dropout, normalized):
+            params = dict(model.named_parameters())
+            for name, expected in control.named_parameters():
+                self.assertTrue(torch.equal(params[name], expected))
+
+        self.assertEqual(list(dropout._modules)[-2:], ['dropout', 'classifier'])
+        probe = torch.ones(4, 128)
+        self.assertTrue(torch.equal(dropout.dropout(probe), probe))
+        dropout.train()
+        self.assertFalse(torch.equal(dropout.dropout(probe), probe))
+
+        self.assertEqual(list(normalized._modules)[3:6], ['middle', 'middle_bn', 'middle_relu'])
+        batch_norm = normalized.middle_bn
+        bn_probe = torch.ones(4, 32, 8, 8)
+        batch_norm(bn_probe)
+        self.assertEqual(batch_norm.num_batches_tracked.item(), 0)
+        self.assertTrue(torch.equal(batch_norm.running_mean, torch.zeros(32)))
+        normalized.train()
+        batch_norm(bn_probe)
+        self.assertEqual(batch_norm.num_batches_tracked.item(), 1)
+        self.assertGreater(batch_norm.running_mean[0].item(), 0)
+
+    def test_adamw_varies_only_weight_decay(self):
+        model = nn.Linear(2, 2)
+        plain = Regularization().build_optimizer(model.parameters(), lr=0.001)
+        decay = Regularization(weight_decay=0.02).build_optimizer(model.parameters(), lr=0.001)
+        self.assertIsInstance(plain, torch.optim.AdamW)
+        self.assertIsInstance(decay, torch.optim.AdamW)
+        self.assertEqual(plain.defaults['weight_decay'], 0)
+        self.assertEqual(decay.defaults['weight_decay'], 0.02)
+        self.assertEqual(plain.defaults | {'weight_decay': 0.02}, decay.defaults)
+
+    def test_runner_saves_baseline_and_report_pairs_compatible_runs(self):
+        data = fake_data()
+        config = TrainingConfig(epochs=1, batch_size=32, device='cpu')
+        trial = Trial('dropout_example', 'Dropout test fixture', Regularization(dropout_p=0.25))
+        with (TemporaryDirectory() as tmp, redirect_stdout(StringIO()),
+              patch.dict(TRIALS, {'dropout': (trial,)}),
+              patch('lista5.data.load_cifar', return_value=data) as load,
+              patch('lista5.regularization.report.plot_history') as plot):
+            root = Path(tmp)
+            baseline = run_regularization('baseline', 'cnn_baseline', config, output_dir=root)
+            dropout = run_regularization('dropout', 'cnn_baseline', config, output_dir=root)
+            self.assertEqual(load.call_count, 2)
+            self.assertTrue(all(call.kwargs['train'] for call in load.call_args_list))
+
+            baseline_path = baseline / 'runs/baseline/0'
+            dropout_path = dropout / 'runs/dropout_example/0'
+            checkpoint = torch.load(dropout_path / 'last_model.pt', weights_only=True)
+            self.assertEqual(checkpoint['optimizer'], 'AdamW')
+            self.assertEqual(checkpoint['regularization']['dropout_p'], 0.25)
+            self.assertEqual(checkpoint['epoch'], 1)
+            self.assertTrue((dropout_path / 'best_model.pt').is_file())
+
+            output = generate_report(baseline, dropout_dir=dropout, output_dir=root)
+            comparison = pd.read_csv(output / 'comparison.csv')
+            row = comparison.iloc[0]
+            self.assertEqual(row.variant_id, trial.id)
+            self.assertEqual(len(comparison), 1)
+            best_loss = lambda path: pd.read_csv(path / 'history.csv')['validation_loss'].min()
+            self.assertAlmostEqual(row.delta_best_validation_loss,
+                                   best_loss(dropout_path) - best_loss(baseline_path))
+            plot.assert_called_once()
+
+            summary = pd.read_csv(dropout / 'summary.csv')
+            summary['status'] = 'failed'
+            summary['error'] = 'synthetic failure'
+            summary.to_csv(dropout / 'summary.csv', index=False)
+            output = generate_report(baseline, dropout_dir=dropout, output_dir=root)
+            self.assertTrue(pd.read_csv(output / 'comparison.csv').empty)
+            coverage = pd.read_csv(output / 'coverage.csv').set_index('group')
+            self.assertEqual(coverage.loc['dropout', 'status'], 'failed')
+
+            config_path = dropout / 'config.json'
+            metadata = json.loads(config_path.read_text())
+            metadata['training']['batch_size'] += 1
+            config_path.write_text(json.dumps(metadata))
+            split_path = dropout / 'split_indices.npz'
+            with np.load(split_path) as indices:
+                train, validation = indices['train'], indices['validation']
+            np.savez(split_path, train=train[::-1], validation=validation)
+            with self.assertRaisesRegex(ValueError, r'training\.batch_size, split_indices'):
+                generate_report(baseline, dropout_dir=dropout, output_dir=root)

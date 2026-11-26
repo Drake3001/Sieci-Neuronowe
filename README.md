@@ -455,3 +455,39 @@ w warunkach treningu. Historyczny baseline ma jeden seed, więc przy wielu
 seedach odpowiada bezpośrednio tylko przebiegowi z tym samym seedem.
 Oficjalny test uruchamia się osobnym poleceniem dla wybranego checkpointu.
 Do odtworzenia modelu potrzebna jest jego oryginalna deklaracja w rejestrze.
+
+## Lista 5.1 — porównywanie regularyzacji
+
+Polecenie `regularization` wymaga nazwy grupy i identyfikatora architektury z
+rejestru CNN. Poniżej `cnn_baseline` jest przykładem identyfikatora. Użyj
+tej samej architektury i tych samych ustawień we wszystkich wywołaniach.
+
+```bash
+uv run lista5 regularization --group=baseline --model=cnn_baseline
+```
+
+Baseline tej części używa AdamW z `weight_decay=0`, bez Dropout i BatchNorm.
+Grupy `dropout`, `weight_decay` i `batch_norm` uruchamiasz osobno po dodaniu
+wariantów do `TRIALS` w `src/lista5/regularization/config.py`. Każda deklaracja
+`Trial` zawiera identyfikator, etykietę i jedno ustawienie w `Regularization`:
+`dropout_p`, `weight_decay` albo `batch_norm_roles`. Możliwe role konwolucji
+to `stem`, `middle`, `extra` i `final`, zależnie od głębokości CNN.
+
+```bash
+uv run lista5 regularization --group=dropout --model=cnn_baseline
+uv run lista5 regularization_report \
+  --baseline-dir=KATALOG_BASELINE \
+  --dropout-dir=KATALOG_DROPOUT
+```
+
+Raport wymaga katalogu baseline’u i co najmniej jednego katalogu techniki.
+Można też podać `--weight-decay-dir` i `--batch-norm-dir`. Wyniki treningu
+trafiają do `src/lista5/results/regularization/`, a raporty do
+`src/lista5/results/regularization_reports/`. W obu poleceniach
+`--output-dir` wskazuje inny katalog nadrzędny.
+
+Raport sprawdza zgodność warunków i łączy przebiegi według seedu.
+`comparison.csv` podaje wartości wariantu i baseline’u oraz ich różnicę
+(wariant minus baseline). Accuracy i macro F1 odczytujemy z epoki o najmniejszej
+stracie walidacyjnej danego modelu. `coverage.csv` pokazuje status przebiegów,
+również tych bez pełnych wyników. Wykresy PNG i PDF obejmują trening i walidację.
