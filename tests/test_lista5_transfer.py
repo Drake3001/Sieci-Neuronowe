@@ -2,18 +2,24 @@ from contextlib import redirect_stdout
 import hashlib
 from http.client import HTTPMessage
 from io import BytesIO, StringIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 
+import numpy as np
+import pandas as pd
 import torch
 from torch import nn
+from torch.utils.data import TensorDataset
 
+from lista4.shared import MetricObject
 from lista5.transfer.assets import WeightAsset, prepare_weight
+from lista5.transfer.compare import compare_runs
 from lista5.transfer.models import TransferClassifier
-from lista5.transfer.run import TransferConfig, make_optimizer
+from lista5.transfer.run import TransferConfig, make_optimizer, run_evaluation, run_training
 
 
 class Response(BytesIO):
@@ -81,3 +87,55 @@ class TransferTests(unittest.TestCase):
         optimizer.step()
         self.assertEqual(tracked.item(), 1)
         self.assertTrue(all(parameter.grad is not None for parameter in model.extractor.parameters()))
+
+    def test_interrupted_training_preserves_completed_epoch_without_marking_run_complete(self):
+        labels = torch.arange(100) % 10
+        dataset = TensorDataset(torch.zeros(100, 2), labels)
+        dataset.targets = labels.tolist()
+        dataset.classes = [str(label) for label in range(10)]
+        model = TransferClassifier(nn.Identity(), nn.Linear(2, 10))
+        config = TransferConfig('resnet18', 32, 2, 4, 0, 0, 2, .01)
+        with TemporaryDirectory() as directory, redirect_stdout(StringIO()):
+            root = Path(directory)
+            with (patch('lista5.transfer.run.local_weight'),
+                  patch('lista5.transfer.run.load_cifar', return_value=dataset),
+                  patch('lista5.transfer.run.build_classifier', return_value=model),
+                  patch('lista5.transfer.run.train_one_epoch', side_effect=[1., KeyboardInterrupt]),
+                  patch('lista5.transfer.run.evaluate', return_value=MetricObject(loss=1.))):
+                with self.assertRaises(KeyboardInterrupt):
+                    run_training(config, output_dir=root, device='cpu')
+            run = next(root.iterdir())
+            self.assertEqual(pd.read_csv(run / 'history.csv')['epoch'].tolist(), [1])
+            checkpoint = torch.load(run / 'best_model.pt', weights_only=True)
+            self.assertEqual(checkpoint['epoch'], 1)
+            self.assertFalse((run / 'run_summary.json').exists())
+            manifest = root / 'runs.json'
+            manifest.write_text(json.dumps({'A': str(run), 'B': str(run)}))
+            with self.assertRaisesRegex(ValueError, 'Brak potwierdzenia ukończenia'):
+                compare_runs(manifest, variants='A,B')
+
+    def test_evaluation_exports_predictions_and_reusable_sample_indices(self):
+        classes = ['class0', 'class1', 'class2']
+        targets = [0, 0, 0, 1, 1, 2]
+        predictions = [1, 1, 0, 2, 1, 0]
+        dataset = TensorDataset(torch.zeros(len(targets), 2), torch.tensor(targets))
+        dataset.classes = classes
+        config = TransferConfig('resnet18', 32, 2, 4, 0, 0, 2, .01)
+        checkpoint = {'data_dir': 'local', 'classes': classes, 'epoch': 1}
+        metrics = MetricObject(accuracy=2 / 6)
+        with TemporaryDirectory() as directory:
+            with (patch('lista5.transfer.run.restore_checkpoint',
+                        return_value=(checkpoint, config, nn.Identity())),
+                  patch('lista5.transfer.run.load_cifar', return_value=dataset),
+                  patch('lista5.transfer.run.evaluate_with_predictions',
+                        return_value=(metrics, targets, predictions)) as evaluate):
+                output = run_evaluation('checkpoint.pt', output_dir=directory, device='cpu')
+            evaluate.assert_called_once()
+            records = pd.read_csv(output / 'predictions.csv')
+            self.assertEqual(records['test_index'].tolist(), list(range(6)))
+            self.assertEqual(records['correct'].mean(), metrics.accuracy)
+            matrix = pd.crosstab(records['true_class'], records['predicted_class'])
+            saved = pd.read_csv(output / 'confusion_matrix.csv', index_col=0)
+            np.testing.assert_array_equal(matrix.loc[classes, classes], saved)
+            samples = json.loads((output / 'attribution_samples.json').read_text())
+            self.assertEqual(samples['test_indices'], [0, 3, 5, 2, 4])

@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 import json
 import math
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 import pandas as pd
@@ -20,7 +21,10 @@ from lista4.shared.evaluate import evaluate_with_predictions
 from lista5.architecture.run import new_output
 from lista5.training import resolve_device
 from .assets import DATA_DIR, ROOT, WEIGHTS, WEIGHTS_DIR, local_weight
-from .models import IMAGE_SIZES, IMAGENET_MEAN, IMAGENET_STD, build_classifier, image_transform
+from .models import (
+    IMAGE_SIZES, IMAGENET_MEAN, IMAGENET_STD, RESIZE_ANTIALIAS, RESIZE_INTERPOLATION,
+    build_classifier, image_transform,
+)
 
 
 RESULTS_DIR = ROOT / 'src/lista5/results/transfer'
@@ -118,6 +122,12 @@ def save_checkpoint(path, metadata, model, epoch, validation_loss):
     partial.replace(path)
 
 
+def save_json(path, data):
+    partial = path.with_suffix('.json.part')
+    partial.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    partial.replace(path)
+
+
 def restore_checkpoint(path, device):
     checkpoint = torch.load(path, map_location='cpu', weights_only=True)
     if not isinstance(checkpoint, dict) or checkpoint.get('checkpoint_version') != CHECKPOINT_VERSION:
@@ -129,6 +139,7 @@ def restore_checkpoint(path, device):
 
 
 def run_training(config, *, data_dir=None, weights_dir=None, device='auto', output_dir=None):
+    started_at = perf_counter()
     device = resolve_device(device)
     data_dir = Path(data_dir or DATA_DIR).resolve()
     asset = WEIGHTS[config.model]
@@ -155,15 +166,19 @@ def run_training(config, *, data_dir=None, weights_dir=None, device='auto', outp
         'device': str(device), 'dataset': 'CIFAR-10', 'optimizer': 'Adam',
         'weights': dict(asdict(asset), id='IMAGENET1K_V1'),
         'normalization': {'mean': IMAGENET_MEAN, 'std': IMAGENET_STD},
+        'resize': ({'size': [config.image_size, config.image_size],
+                    'interpolation': RESIZE_INTERPOLATION.value, 'antialias': RESIZE_ANTIALIAS}
+                   if config.image_size == 224 else None),
         'split_sizes': [len(train), len(validation)], 'drop_singleton': drop_singleton,
         'versions': {'torch': str(torch.__version__), 'torchvision': torchvision.__version__},
     }
     output = new_output(output_dir or RESULTS_DIR)
-    (output / 'config.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
+    save_json(output / 'config.json', metadata)
     np.savez(output / 'split_indices.npz', train=train.indices, validation=validation.indices)
+    print(f'Katalog przebiegu: {output}', flush=True)
 
     history = []
-    best_loss = math.inf
+    best = None
     with torch.backends.cudnn.flags(benchmark=False, deterministic=True):
         for epoch in range(1, config.epochs + 1):
             model.freeze_extractor(epoch <= config.frozen_epochs)
@@ -174,13 +189,19 @@ def run_training(config, *, data_dir=None, weights_dir=None, device='auto', outp
                 row.update({f'{name}_{key}': value for key, value in asdict(metrics).items()})
             if not all(math.isfinite(value) for value in row.values()):
                 raise FloatingPointError(f'Nieskończona metryka w epoce {epoch}')
-            history.append(row)
-            pd.DataFrame(history).to_csv(output / 'history.csv', index=False)
             validation_loss = row['validation_loss']
-            if validation_loss < best_loss:
+            if best is None or validation_loss < best['validation_loss']:
                 save_checkpoint(output / 'best_model.pt', metadata, model, epoch, validation_loss)
-                best_loss = validation_loss
+                best = row
+            history.append(row)
+            partial_history = output / 'history.csv.part'
+            pd.DataFrame(history).to_csv(partial_history, index=False)
+            partial_history.replace(output / 'history.csv')
             print(f'Epoka {epoch}/{config.epochs}: validation loss={validation_loss:.4f}', flush=True)
+    save_json(output / 'run_summary.json', {
+        'epochs': config.epochs, 'best_epoch': best['epoch'], 'checkpoint': 'best_model.pt',
+        'elapsed_seconds': perf_counter() - started_at,
+    })
     return output
 
 
@@ -203,4 +224,17 @@ def run_evaluation(checkpoint_path, *, data_dir=None, device='auto', output_dir=
         output / 'metrics.csv', index=False)
     pd.DataFrame(matrix, index=pd.Index(classes, name='actual'), columns=classes).to_csv(
         output / 'confusion_matrix.csv')
+    predictions_table = pd.DataFrame({
+        'test_index': np.arange(len(targets)), 'true_class': [classes[label] for label in targets],
+        'predicted_class': [classes[label] for label in predictions],
+        'correct': np.equal(targets, predictions),
+    })
+    predictions_table.to_csv(output / 'predictions.csv', index=False)
+    errors = predictions_table.loc[~predictions_table['correct']]
+    pairs = errors.groupby(['true_class', 'predicted_class'])['test_index'].agg(['size', 'min'])
+    mistakes = pairs.sort_values(['size', 'min'], ascending=[False, True])['min'].head(4)
+    hits = predictions_table.loc[predictions_table['correct']].drop_duplicates('true_class')
+    save_json(output / 'attribution_samples.json', {
+        'test_indices': [*mistakes.tolist(), *hits['test_index'].head(2).tolist()],
+    })
     return output

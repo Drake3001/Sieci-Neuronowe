@@ -136,13 +136,26 @@ def transfer_test(checkpoint, *, data_dir=None, device='auto', output_dir=None):
     print(f'Wyniki testu: {output}')
 
 
+def transfer_compare(manifest, *, variants=None, output_dir=None):
+    """Compare saved transfer runs listed in a JSON manifest, offline."""
+    from .transfer.compare import compare_runs
+
+    try:
+        output, winner = compare_runs(manifest, variants=variants, output_dir=output_dir)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Porównanie: {output}')
+    print(f"Wybrany checkpoint ({winner['variant']}): {winner['checkpoint']}")
+
+
 def main():
     fire.Fire({'architecture': architecture, 'architecture_report': architecture_report,
                'architecture_test': architecture_test, 'regularization': regularization,
                'regularization_extend': regularization_extend,
                'regularization_report': regularization_report,
                'transfer_prepare': transfer_prepare, 'transfer_smoke': transfer_smoke,
-               'transfer_train': transfer_train, 'transfer_test': transfer_test})
+               'transfer_train': transfer_train, 'transfer_test': transfer_test,
+               'transfer_compare': transfer_compare})
 
 
 if __name__ == '__main__':

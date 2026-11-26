@@ -587,5 +587,59 @@ Trening i test przyjmują `--device=auto`, `cpu` lub `cuda`. Trening zapisuje
 konfigurację, indeksy podziału, historię i checkpoint wybrany według straty
 walidacyjnej w `src/lista5/results/transfer/`. Przy 32×32 z odblokowywanym
 ekstraktorem trening pomija ostatnią partię, jeśli miałaby tylko jeden obraz.
-Test odtwarza model z checkpointu, ocenia pełny oficjalny zbiór testowy
-i zapisuje `metrics.csv` (m.in. accuracy i macro-F1) oraz `confusion_matrix.csv`.
+
+### Pięć przebiegów na jednym seedzie
+
+Uruchom polecenia osobno w podanej kolejności. Każde trenuje przez 6 epok na
+pełnym podziale 45 000/5 000 z seedem modelu i podziału równym 0.
+
+```bash
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/B.json --device=cuda --output-dir=src/lista5/results/transfer/B
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/D.json --device=cuda --output-dir=src/lista5/results/transfer/D
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/A.json --device=cuda --output-dir=src/lista5/results/transfer/A
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/C.json --device=cuda --output-dir=src/lista5/results/transfer/C
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/E.json --device=cuda --output-dir=src/lista5/results/transfer/E
+```
+
+Każde uruchomienie wypisuje dokładny katalog z datą i unikalnym sufiksem.
+Historia jest aktualizowana po każdej epoce. Przed uruchomieniem następnego
+wariantu sprawdź, czy istnieje `run_summary.json` z czasem i nazwą checkpointu.
+Po przerwaniu treningu zapisane artefakty pozostają w katalogu. Ponowne
+wywołanie zaczyna trening od początku w nowym katalogu.
+
+### Porównanie po treningu
+
+Utwórz `src/lista5/results/transfer/runs.json`, podstawiając rzeczywiste nazwy
+katalogów przebiegów. Ścieżki względne są liczone od katalogu tego pliku.
+
+```json
+{
+  "A": "A/KATALOG_PRZEBIEGU",
+  "B": "B/KATALOG_PRZEBIEGU",
+  "C": "C/KATALOG_PRZEBIEGU",
+  "D": "D/KATALOG_PRZEBIEGU",
+  "E": "E/KATALOG_PRZEBIEGU"
+}
+```
+
+```bash
+uv run --offline --no-sync lista5 transfer_compare src/lista5/results/transfer/runs.json
+uv run --offline --no-sync lista5 transfer_compare src/lista5/results/transfer/runs.json --variants=B,D
+```
+
+Pierwsze polecenie porównuje strategie A/B/C, rozdzielczości B/D i architektury
+B/E. Drugie generuje osobne zestawienie wybranych wariantów. Każde porównanie
+zapisuje tabele, wykresy i `winner.json` w nowym katalogu. Do oficjalnego testu
+użyj checkpointu wskazanego przez porównanie wszystkich pięciu wariantów.
+
+```bash
+uv run --offline --no-sync lista5 transfer_test KATALOG_URUCHOMIENIA/best_model.pt --device=cuda
+```
+
+Test odtwarza model z checkpointu i ocenia wszystkie 10 000 oficjalnych obrazów.
+Zapisuje `metrics.csv`, `confusion_matrix.csv` i `predictions.csv` z indeksem
+obrazu od zera, klasą rzeczywistą i przewidzianą oraz informacją o trafieniu.
+`attribution_samples.json` zawiera proponowane indeksy do Captum. Domyślnie
+wybiera po jednym błędzie z czterech najczęstszych kierunków pomyłek i dwa
+trafienia z różnych klas, jeśli są dostępne. Listę indeksów można edytować na
+podstawie `predictions.csv`.

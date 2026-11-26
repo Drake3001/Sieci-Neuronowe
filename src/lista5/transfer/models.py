@@ -9,13 +9,15 @@ from torchvision.transforms import InterpolationMode, v2
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 IMAGE_SIZES = (32, 224)
+RESIZE_INTERPOLATION = InterpolationMode.BILINEAR
+RESIZE_ANTIALIAS = True
 
 
 def image_transform(image_size):
     steps = [v2.ToImage()]
     if image_size == 224:
         steps.append(v2.Resize((image_size, image_size),
-                               interpolation=InterpolationMode.BILINEAR, antialias=True))
+                               interpolation=RESIZE_INTERPOLATION, antialias=RESIZE_ANTIALIAS))
     steps.extend((v2.ToDtype(torch.float32, scale=True),
                   v2.Normalize(IMAGENET_MEAN, IMAGENET_STD)))
     return v2.Compose(steps)
