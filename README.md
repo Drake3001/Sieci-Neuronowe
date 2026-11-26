@@ -643,3 +643,41 @@ obrazu od zera, klasą rzeczywistą i przewidzianą oraz informacją o trafieniu
 wybiera po jednym błędzie z czterech najczęstszych kierunków pomyłek i dwa
 trafienia z różnych klas, jeśli są dostępne. Listę indeksów można edytować na
 podstawie `predictions.csv`.
+
+### Próba Layer GradCAM dla wariantu D
+
+```bash
+uv sync --locked --extra interpretability
+uv run --offline --no-sync lista5 transfer_gradcam KATALOG_D/best_model.pt --device=cpu
+```
+
+Próba wybiera z zapisanego podziału walidacyjnego dwie pomyłki z różnych par
+klas i jedno trafienie. Używa logitu przewidzianej klasy i wyjścia
+`extractor.layer4`. Zapisuje planszę PNG, surowe mapy 7×7, mapy powiększone
+do 224×224 oraz indeksy i etykiety obrazów.
+
+Po oficjalnym teście można przekazać
+`--samples-file=KATALOG_TESTU/attribution_samples.json`, aby użyć wybranych
+obrazów testowych. Można też powtórzyć próbę na tych samych obrazach
+walidacyjnych, wskazując plik `samples.json` z poprzedniego uruchomienia.
+
+### Porównanie trzech metod Captum
+
+```bash
+uv run --offline --no-sync lista5 transfer_attribution KATALOG_D/best_model.pt \
+  --samples-file=KATALOG_PRÓBEK/attribution_samples.json --device=cpu
+```
+
+Plik próbek zawiera `validation_indices` albo `test_indices`. Program analizuje
+logit klasy przewidzianej na pełnym obrazie i zapisuje plansze PNG, surowe
+mapy w `attribution_maps.npz` oraz parametry metod w `attribution.json`.
+Pomyłki i trafienia trafiają na osobne plansze z maksymalnie czterema obrazami.
+Saliency pokazuje średnią z bezwzględnych gradientów w kanałach RGB, ze
+skalą przyciętą do 99. percentyla. Layer GradCAM korzysta z `extractor.layer4`.
+Occlusion używa okna 45×45, kroku 22 i zera w przestrzeni znormalizowanej.
+Czerwień oznacza spadek logitu po zasłonięciu, a niebieski jego wzrost.
+Każda mapa jest skalowana osobno do wyświetlenia.
+
+`occlusion_control.csv` porównuje spadek logitu po zasłonięciu obszaru o
+najwyższej średniej GradCAM oraz rozłącznego obszaru o najniższej średniej.
+Dodatni spadek oznacza osłabienie logitu pierwotnej predykcji.

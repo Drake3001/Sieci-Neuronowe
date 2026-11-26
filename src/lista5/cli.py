@@ -148,6 +148,40 @@ def transfer_compare(manifest, *, variants=None, output_dir=None):
     print(f"Wybrany checkpoint ({winner['variant']}): {winner['checkpoint']}")
 
 
+def transfer_gradcam(checkpoint, *, samples_file=None, data_dir=None, device='auto', output_dir=None):
+    """Run a Layer GradCAM pilot on validation samples or on supplied test indices."""
+    try:
+        from .transfer.gradcam import run_gradcam
+    except ModuleNotFoundError as exc:
+        if exc.name != 'captum':
+            raise
+        raise SystemExit('Zainstaluj Captum przez uv sync --extra interpretability') from None
+
+    try:
+        output = run_gradcam(checkpoint, samples_file=samples_file, data_dir=data_dir,
+                             device=device, output_dir=output_dir)
+    except (ValueError, OSError, KeyError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Layer GradCAM: {output}')
+
+
+def transfer_attribution(checkpoint, *, samples_file, data_dir=None, device='auto', output_dir=None):
+    """Compare Saliency, Layer GradCAM and Occlusion on the supplied CIFAR-10 indices."""
+    try:
+        from .transfer.attribution import run_attribution
+    except ModuleNotFoundError as exc:
+        if exc.name != 'captum':
+            raise
+        raise SystemExit('Zainstaluj Captum przez uv sync --extra interpretability') from None
+
+    try:
+        output = run_attribution(checkpoint, samples_file=samples_file, data_dir=data_dir,
+                                 device=device, output_dir=output_dir)
+    except (ValueError, OSError, KeyError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Mapy istotności: {output}')
+
+
 def main():
     fire.Fire({'architecture': architecture, 'architecture_report': architecture_report,
                'architecture_test': architecture_test, 'regularization': regularization,
@@ -155,7 +189,8 @@ def main():
                'regularization_report': regularization_report,
                'transfer_prepare': transfer_prepare, 'transfer_smoke': transfer_smoke,
                'transfer_train': transfer_train, 'transfer_test': transfer_test,
-               'transfer_compare': transfer_compare})
+               'transfer_compare': transfer_compare, 'transfer_gradcam': transfer_gradcam,
+               'transfer_attribution': transfer_attribution})
 
 
 if __name__ == '__main__':

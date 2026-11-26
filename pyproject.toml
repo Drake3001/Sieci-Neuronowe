@@ -28,3 +28,8 @@ lista3 = "lista3.cli:main"
 lista4 = "lista4.cli:main"
 lista5 = "lista5.cli:main"
 utils = "utils.cli:main"
+
+[project.optional-dependencies]
+interpretability = [
+    "captum>=0.9.0",
+]
