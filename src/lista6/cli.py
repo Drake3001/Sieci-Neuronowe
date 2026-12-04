@@ -1,0 +1,47 @@
+"""Offline preparation and inspection commands for lista6."""
+
+import json
+
+import fire
+
+
+def prepare(raw_dir, countries='PL,DE,GB,FR,ES', max_name_length=16, seed=42,
+            output_dir=None):
+    """Prepare local raw CSVs; output_dir is the parent for a new run directory."""
+    from .prepare import prepare_data
+
+    try:
+        result = prepare_data(raw_dir, countries=countries, max_name_length=max_name_length,
+                              seed=seed, output_dir=output_dir)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Dane: {result}')
+
+
+def inspect(data_dir, batch_size=64):
+    """Show saved statistics, an encoded name and one training batch."""
+    from .data import create_loaders
+
+    try:
+        loaders, manifest = create_loaders(data_dir, batch_size=batch_size)
+        batch = next(iter(loaders['train']))
+        dataset = loaders['train'].dataset
+        example = dataset[0]
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(json.dumps({
+        'config': manifest['config'], 'split_sizes': manifest['split_sizes'],
+        'statistics': manifest['statistics'],
+        'example': {'name': dataset.names[0],
+                    **{key: value.tolist() for key, value in example.items()}},
+        'batch': {key: {'shape': list(value.shape), 'dtype': str(value.dtype)}
+                  for key, value in batch.items()},
+    }, ensure_ascii=False, indent=2))
+
+
+def main():
+    fire.Fire({'prepare': prepare, 'inspect': inspect})
+
+
+if __name__ == '__main__':
+    main()

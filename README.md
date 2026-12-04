@@ -1,5 +1,70 @@
 # Sieci neuronowe
 
+## Lista 6 — przygotowanie danych imion
+
+Ten etap obejmuje dane pod przyszły model przewidujący kolejne znaki.
+Nie uruchamia treningu ani nie pobiera danych z internetu.
+
+Rozpakuj lokalnie CSV z sekcji
+[Full dataset projektu names-dataset](https://pypi.org/project/names-dataset/#user-content-full-dataset).
+Importer przegląda rekurencyjnie wszystkie pliki `.csv` w podanym katalogu.
+Oczekuje UTF-8 i czterech kolumn rozdzielonych przecinkiem:
+`first_name,last_name,gender,country_code`, z takim nagłówkiem lub bez niego.
+Można wskazać katalog zawierający wyłącznie CSV wybranych krajów.
+
+```bash
+uv sync --locked
+uv run lista6 prepare --raw-dir=data/lista6/raw
+uv run lista6 prepare --raw-dir=data/lista6/raw --countries=PL,DE,GB,FR,ES --max-name-length=16 --seed=42
+uv run lista6 inspect --data-dir=data/lista6/processed/KATALOG_URUCHOMIENIA --batch-size=64
+```
+
+Domyślne kraje to Polska, Niemcy, Wielka Brytania, Francja i Hiszpania.
+Każdy wybrany kraj musi mieć rekordy w dostarczonych plikach. Kody krajów
+są sprawdzane względem listy obsługiwanej przez źródłowy zbiór.
+Imiona są zamieniane na małe litery, pozbawiane otaczających białych znaków
+i diakrytyków; dodatkowo `ł→l`, `ø→o`, `ß→ss`, `æ→ae`, `œ→oe`.
+Akceptowane są wyłącznie imiona z liter `a–z`, domyślnie od 1 do 16 znaków
+po normalizacji. Puste wartości, pozostałe znaki i zbyt długie imiona są
+odrzucane. Imiona złożone ze spacjami lub łącznikami nie są sklejane.
+
+Duplikaty po normalizacji są usuwane globalnie, również między krajami.
+Każde unikalne imię jest jedną próbką; częstość występowania osób nie stanowi
+wagi. Posortowana lista jest tasowana lokalnym generatorem z seedem `42`
+i dzielona na train/validation/test: 80/10/10. Liczności train i validation
+są zaokrąglane w dół, reszta trafia do testu. Pusty podział kończy import błędem.
+
+Każde uruchomienie tworzy nowy katalog pod `data/lista6/processed/`.
+`--output-dir=KATALOG` zmienia katalog nadrzędny. Zapis obejmuje
+`train.txt`, `validation.txt`, `test.txt`, `vocab.json` i `manifest.json`.
+Manifest zawiera konfigurację, wersję normalizacji, ścieżki i SHA-256 źródeł,
+liczności podziałów, histogram długości i statystyki importu. Liczniki odrzuceń
+dotyczą wybranych krajów, a `rows_read` obejmuje wszystkie rekordy danych.
+`accepted_rows` liczy poprawne wystąpienia przed deduplikacją;
+`duplicates_removed` liczy nadmiarowe wystąpienia globalnie.
+Lokalne dane są ignorowane przez Git.
+
+Interfejs Python dla kolejnego etapu:
+
+```python
+from lista6.data import create_loaders
+
+loaders, manifest = create_loaders("data/lista6/processed/KATALOG_URUCHOMIENIA")
+batch = next(iter(loaders["train"]))
+# batch: input_ids, target_ids (torch.long), target_mask (torch.bool)
+# Każdy tensor ma kształt [batch, max_name_length + 1].
+```
+
+Słownik ma 29 tokenów: `PAD=0`, `BOS=1`, `EOS=2`, litery `a–z=3–28`.
+Dla `anna` wejściem jest `[BOS,a,n,n,a]`, celem `[a,n,n,a,EOS]`;
+obie sekwencje są dopełniane z prawej `PAD`, domyślnie do długości 17.
+`target_mask` obejmuje litery i `EOS`, a pomija `PAD` — należy uwzględnić ją
+w przyszłej funkcji straty. Maska przyczynowa Self-Attention będzie elementem modelu.
+DataLoadery trzymają dane na CPU, domyślnie używają batcha 64,
+`num_workers=0` i zachowują ostatni niepełny batch. Tasowany jest tylko train,
+z własnym generatorem korzystającym domyślnie z seedu manifestu.
+`load_datasets(data_dir)` zwraca słownik Datasetów i manifest bez tworzenia loaderów.
+
 ## Uruchamianie skryptów
 
 Po `uv sync` dostępne są wspólne polecenia obsługiwane przez Python Fire:

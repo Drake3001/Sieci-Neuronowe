@@ -40,6 +40,7 @@ nosetests.xml
 coverage.xml
 results/
 data/CIFAR10/
+data/lista6/
 
 
 # Jupyter Notebook checkpoints
