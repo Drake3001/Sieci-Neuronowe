@@ -22,6 +22,13 @@ class MetricObject:
 
 def evaluate(model: nn.Module, dataloader: DataLoader, loss_fn: nn.Module,
              task: str = 'binary')->MetricObject:
+    metrics, _, _ = evaluate_with_predictions(model, dataloader, loss_fn, task)
+    return metrics
+
+
+def evaluate_with_predictions(model: nn.Module, dataloader: DataLoader,
+                              loss_fn: nn.Module, task: str = 'binary'
+                              ) -> tuple[MetricObject, list[int], list[int]]:
     if task not in ('binary', 'multiclass'):
         raise ValueError("task must be 'binary' or 'multiclass'")
     model.eval()
@@ -56,10 +63,11 @@ def evaluate(model: nn.Module, dataloader: DataLoader, loss_fn: nn.Module,
     metric_options = {'average': 'binary', 'zero_division': 0}
     if task == 'multiclass':
         metric_options.update(average='macro', labels=list(range(logits.shape[1])))
-    return MetricObject(
+    metrics = MetricObject(
         loss=total_loss/total_samples,
         accuracy=accuracy_score(all_labels, all_preds),
         f1=f1_score(all_labels, all_preds, **metric_options),
         precision=precision_score(all_labels, all_preds, **metric_options),
         recall=recall_score(all_labels, all_preds, **metric_options)
     )
+    return metrics, all_labels, all_preds

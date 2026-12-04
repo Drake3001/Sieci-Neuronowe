@@ -26,11 +26,15 @@ ROOT = Path(__file__).resolve().parents[3]
 NORMALIZATION = {'mean': [0.5, 0.5, 0.5], 'std': [0.5, 0.5, 0.5]}
 
 
-def fetch_data(data_dir):
-    transform = v2.Compose([
+def cifar_transform():
+    return v2.Compose([
         v2.ToImage(), v2.ToDtype(torch.float32, scale=True),
         v2.Normalize(**NORMALIZATION),
     ])
+
+
+def fetch_data(data_dir):
+    transform = cifar_transform()
     train = datasets.CIFAR10(root=str(data_dir), train=True, download=True, transform=transform)
     test = datasets.CIFAR10(root=str(data_dir), train=False, download=True, transform=transform)
     return train, test

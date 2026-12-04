@@ -405,3 +405,279 @@ model.load_state_dict(checkpoint['state_dict'])
 model.eval()
 # Dane wejściowe muszą mieć tę samą transformację co przy treningu.
 ```
+
+## Lista 5.1 — porównywanie architektur CNN
+
+Wymagana flaga `--group` wybiera jedną grupę. Baseline CNN trenujemy osobno
+i porównujemy jego zapisane wyniki z wynikami pozostałych grup.
+
+```bash
+uv run lista5 architecture --group=baseline
+uv run lista5 architecture --group=channels
+uv run lista5 architecture --group=depth
+uv run lista5 architecture --group=kernels
+
+uv run lista5 architecture_report KATALOG_URUCHOMIENIA
+uv run lista5 architecture_test KATALOG_URUCHOMIENIA/runs/WARIANT/0/best_model.pt
+```
+
+| Grupa | Modele |
+|---|---|
+| `baseline` | Kanały 32–32–64 i filtry 3×3 |
+| `channels` | Kanały 16–16–32 lub 48–48–96 |
+| `depth` | Jedna lub pięć konwolucji |
+| `kernels` | Filtry 1×1 lub 5×5 we wszystkich konwolucjach |
+
+W wariancie z jedną konwolucją warstwa `3→64` poprzedza oba poolingi.
+W wariancie z pięcioma konwolucjami dokładamy dwie środkowe warstwy `32→32`
+względem baseline’u. W obu przypadkach klasyfikator zachowuje wejście
+o rozmiarze 4096. Wcześniejsze warianty z dwiema i czterema konwolucjami
+pozostają dostępne przy odtwarzaniu zapisanych modeli.
+
+Domyślnie każda grupa korzysta z 20 epok, batch size 128, learning rate 0.001
+i seedu modelu 0. Do porównania użyj tego samego urządzenia i tych samych
+ustawień we wszystkich czterech wywołaniach. Konwolucje korzystają z
+inicjalizacji He normal, klasyfikator z Xavier uniform, a biasy startują od
+zera. Przy tym samym seedzie warstwy o tej samej roli i wymiarach zaczynają
+od identycznych wag.
+
+Porównania wykorzystują podział CIFAR-10 z listy 4 i Adam bez weight decay.
+Seed podziału (`--split-seed=0`) jest niezależny od seedów modeli. Dla każdego
+seedu runner resetuje generator tasowania przed treningiem kolejnego wariantu.
+Po każdej epoce, w tym epoce 0, mierzy metryki całego treningu i walidacji
+w trybie `eval`. Trenuje przez wszystkie zadane epoki. Przy równej stracie
+walidacyjnej checkpoint `best_model.pt` zachowuje wcześniejszą epokę.
+
+Każde uruchomienie zapisuje konfigurację, indeksy podziału, `groups.csv`,
+`summary.csv` oraz historie i checkpointy w osobnym podkatalogu
+`src/lista5/results/architecture/`. Dodatnia luka oznacza wyższą stratę
+na walidacji lub niższą wartość metryki klasyfikacji na walidacji.
+Wykresy PNG i PDF można odtworzyć z katalogu wynikowego bez treningu.
+
+Wykresy grup i wariantów pokazują wspólny baseline CNN jako niebieską
+przerywaną linię. Raport szuka najnowszego zgodnego przebiegu `cnn_baseline`
+w sąsiednich katalogach wynikowych. Możesz też wskazać go wprost:
+
+```bash
+uv run lista5 architecture_report KATALOG_GRUPY \
+  --cnn-baseline-dir=KATALOG_BASELINE_CNN --output-dir=KATALOG_WYKRESOW
+```
+
+Raport sprawdza seed, indeksy podziału i ustawienia treningu. Bez
+`--output-dir` zapisuje wykresy w katalogu przebiegu.
+
+MLP z listy 4 jest wczytywany z najnowszego dostępnego katalogu baseline’u.
+`--baseline-dir` pozwala wskazać konkretny katalog. Raport zapisuje jego
+historię i podsumowanie walidacyjne w CSV, a `config.json` zawiera źródło i różnice
+w warunkach treningu. Historyczny baseline ma jeden seed, więc przy wielu
+seedach odpowiada bezpośrednio tylko przebiegowi z tym samym seedem.
+Oficjalny test uruchamia się osobnym poleceniem dla wybranego checkpointu.
+Do odtworzenia modelu potrzebna jest jego oryginalna deklaracja w rejestrze.
+
+## Lista 5.1 — porównywanie regularyzacji
+
+Zestaw obejmuje siedem przebiegów na `cnn_baseline`. Każdy model startuje od
+zera. Używamy jednego podziału CIFAR-10 (`split_seed=0`), seedu modelu `0`,
+20 epok, batcha `128` i AdamW z learning rate `0.001`. Uruchom wszystkie
+grupy na tym samym urządzeniu.
+
+```bash
+uv run lista5 regularization --group=baseline --model=cnn_baseline
+uv run lista5 regularization --group=dropout --model=cnn_baseline
+uv run lista5 regularization --group=weight_decay --model=cnn_baseline
+uv run lista5 regularization --group=batch_norm --model=cnn_baseline
+```
+
+| Grupa | Warianty |
+|---|---|
+| `baseline` | `baseline`: weight decay 0, bez Dropout i BatchNorm |
+| `dropout` | `dropout_025`, `dropout_050`: p = 0.25 lub 0.50 przed ostatnią warstwą liniową |
+| `weight_decay` | `decay_001`, `decay_010`: weight decay 0.01 lub 0.10 |
+| `batch_norm` | `bn_final`, `bn_all`: BatchNorm przed ReLU po ostatniej albo po każdej konwolucji |
+
+Każdy wariant zmienia jeden czynnik względem baseline’u. Deklaracje są w
+`src/lista5/regularization/config.py`.
+
+```bash
+uv run lista5 regularization_report \
+  --baseline-dir=KATALOG_BASELINE \
+  --dropout-dir=KATALOG_DROPOUT \
+  --weight-decay-dir=KATALOG_WEIGHT_DECAY \
+  --batch-norm-dir=KATALOG_BATCH_NORM
+```
+
+Raport wymaga katalogu baseline’u i co najmniej jednego katalogu techniki.
+Można też podać `--weight-decay-dir` i `--batch-norm-dir`. Wyniki treningu
+trafiają do `src/lista5/results/regularization/`, a raporty do
+`src/lista5/results/regularization_reports/`. W obu poleceniach
+`--output-dir` wskazuje inny katalog nadrzędny.
+
+Raport sprawdza zgodność warunków i łączy przebiegi według seedu.
+`comparison.csv` podaje wartości wariantu i baseline’u oraz ich różnicę
+(wariant minus baseline). Accuracy i macro F1 odczytujemy z epoki o najmniejszej
+stracie walidacyjnej danego modelu. Przeuczenie oceniamy również przez wzrost
+straty walidacyjnej od minimum do końca treningu oraz końcową lukę między
+treningiem a walidacją. `coverage.csv` pokazuje status przebiegów, również
+tych bez pełnych wyników. Wykresy PNG i PDF obejmują trening i walidację.
+
+### Dogrywka Dropout 0.50
+
+Aby sprawdzić ten sam wariant przez 40 epok bez restartu AdamW, uruchom od zera:
+
+```bash
+uv run lista5 regularization --group=dropout --model=cnn_baseline \
+  --variant=dropout_050 --epochs=40 --device=cuda:0
+```
+
+Porównaj epoki 20 i 40 w zapisanej historii tego przebiegu. Bez
+`--variant` polecenie trenuje wszystkie warianty wybranej grupy.
+
+Poniższe polecenie dodaje 20 epok do zapisanego przebiegu Dropout:
+
+```bash
+uv run lista5 regularization_extend \
+  src/lista5/results/regularization/20261126_140424_h5_qofos/runs/dropout_050/0/last_model.pt \
+  --additional-epochs=20
+```
+
+Polecenie ładuje końcowe wagi, zachowuje podział danych oraz urządzenie
+i tworzy świeży AdamW. Generatory losowe startują ponownie od zapisanego
+seedu. To dogrywka od wag z epoki 20, a jej wykres pokazuje miejsce restartu.
+W nowym katalogu w `src/lista5/results/regularization_extensions/` znajdziesz
+historię epok 0–40, porównanie punktów w `summary.csv` i checkpointy
+najlepszej oraz ostatniej epoki dogrywki. `--output-dir` zmienia katalog
+nadrzędny wyników.
+## Lista 5.2 — transfer learning na CIFAR-10
+
+Jednorazowo przygotuj dane i wagi, a następnie uruchom próbę na CPU:
+
+```bash
+uv run lista5 transfer_prepare
+uv run --offline --no-sync lista5 transfer_smoke
+```
+
+`transfer_prepare` weryfikuje CIFAR-10 w `data/CIFAR10/` i zapisuje oficjalne
+wagi ImageNet dla ResNet18 i MobileNetV3 Small w `downloads/lista5_2/` (ok. 57 MB
+łącznie). Poprawny lokalny cache jest używany ponownie. Przerwany transfer
+pozostawia plik `.part` do wznowienia. Jeśli CDN jest niedostępny, opcja
+`--import-weights-dir=KATALOG` przyjmuje oba oryginalne pliki
+`resnet18-f37072fd.pth` i `mobilenet_v3_small-047dcff4.pth`. Na świeżej
+instalacji można wskazać oryginalne archiwum `cifar-10-python.tar.gz` przez
+`--cifar-archive=PLIK`. `--data-dir` i `--weights-dir` zmieniają katalogi danych i wag.
+Próba sprawdza oba modele przy 32×32 i 224×224, w tym aktualizację głowy,
+zamrożenie ekstraktora i odczyt checkpointu.
+
+```bash
+uv run --offline --no-sync lista5 transfer_train KONFIGURACJA.json
+uv run --offline --no-sync lista5 transfer_test KATALOG_URUCHOMIENIA/best_model.pt
+```
+
+Każde uruchomienie treningu odpowiada jednej konfiguracji JSON:
+
+| Pola | Znaczenie |
+| --- | --- |
+| `model`, `image_size` | `resnet18` lub `mobilenet_v3_small`, wejście 32 lub 224 |
+| `epochs`, `batch_size`, `seed`, `split_seed` | Liczba epok, rozmiar partii (min. 2), seed modelu i seed podziału danych |
+| `frozen_epochs`, `head_lr` | Liczba początkowych epok z zamrożonym ekstraktorem, learning rate głowy |
+| `extractor_lr` | Wymagany, jeśli ekstraktor jest odblokowywany |
+| `head_hidden_size` | Opcjonalny rozmiar warstwy ukrytej. Bez pola głowa jest liniowa |
+| `train_per_class`, `validation_per_class` | Opcjonalne limity obrazów na klasę w odpowiednich podziałach |
+
+Trening i test przyjmują `--device=auto`, `cpu` lub `cuda`. Trening zapisuje
+konfigurację, indeksy podziału, historię i checkpoint wybrany według straty
+walidacyjnej w `src/lista5/results/transfer/`. Przy 32×32 z odblokowywanym
+ekstraktorem trening pomija ostatnią partię, jeśli miałaby tylko jeden obraz.
+
+### Pięć przebiegów na jednym seedzie
+
+Uruchom polecenia osobno w podanej kolejności. Każde trenuje przez 6 epok na
+pełnym podziale 45 000/5 000 z seedem modelu i podziału równym 0.
+
+```bash
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/B.json --device=cuda --output-dir=src/lista5/results/transfer/B
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/D.json --device=cuda --output-dir=src/lista5/results/transfer/D
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/A.json --device=cuda --output-dir=src/lista5/results/transfer/A
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/C.json --device=cuda --output-dir=src/lista5/results/transfer/C
+uv run --offline --no-sync lista5 transfer_train experiments/lista5_2/E.json --device=cuda --output-dir=src/lista5/results/transfer/E
+```
+
+Każde uruchomienie wypisuje dokładny katalog z datą i unikalnym sufiksem.
+Historia jest aktualizowana po każdej epoce. Przed uruchomieniem następnego
+wariantu sprawdź, czy istnieje `run_summary.json` z czasem i nazwą checkpointu.
+Po przerwaniu treningu zapisane artefakty pozostają w katalogu. Ponowne
+wywołanie zaczyna trening od początku w nowym katalogu.
+
+### Porównanie po treningu
+
+Utwórz `src/lista5/results/transfer/runs.json`, podstawiając rzeczywiste nazwy
+katalogów przebiegów. Ścieżki względne są liczone od katalogu tego pliku.
+
+```json
+{
+  "A": "A/KATALOG_PRZEBIEGU",
+  "B": "B/KATALOG_PRZEBIEGU",
+  "C": "C/KATALOG_PRZEBIEGU",
+  "D": "D/KATALOG_PRZEBIEGU",
+  "E": "E/KATALOG_PRZEBIEGU"
+}
+```
+
+```bash
+uv run --offline --no-sync lista5 transfer_compare src/lista5/results/transfer/runs.json
+uv run --offline --no-sync lista5 transfer_compare src/lista5/results/transfer/runs.json --variants=B,D
+```
+
+Pierwsze polecenie porównuje strategie A/B/C, rozdzielczości B/D i architektury
+B/E. Drugie generuje osobne zestawienie wybranych wariantów. Każde porównanie
+zapisuje tabele, wykresy i `winner.json` w nowym katalogu. Do oficjalnego testu
+użyj checkpointu wskazanego przez porównanie wszystkich pięciu wariantów.
+
+```bash
+uv run --offline --no-sync lista5 transfer_test KATALOG_URUCHOMIENIA/best_model.pt --device=cuda
+```
+
+Test odtwarza model z checkpointu i ocenia wszystkie 10 000 oficjalnych obrazów.
+Zapisuje `metrics.csv`, `confusion_matrix.csv` i `predictions.csv` z indeksem
+obrazu od zera, klasą rzeczywistą i przewidzianą oraz informacją o trafieniu.
+`attribution_samples.json` zawiera proponowane indeksy do Captum. Domyślnie
+wybiera po jednym błędzie z czterech najczęstszych kierunków pomyłek i dwa
+trafienia z różnych klas, jeśli są dostępne. Listę indeksów można edytować na
+podstawie `predictions.csv`.
+
+### Próba Layer GradCAM dla wariantu D
+
+```bash
+uv sync --locked --extra interpretability
+uv run --offline --no-sync lista5 transfer_gradcam KATALOG_D/best_model.pt --device=cpu
+```
+
+Próba wybiera z zapisanego podziału walidacyjnego dwie pomyłki z różnych par
+klas i jedno trafienie. Używa logitu przewidzianej klasy i wyjścia
+`extractor.layer4`. Zapisuje planszę PNG, surowe mapy 7×7, mapy powiększone
+do 224×224 oraz indeksy i etykiety obrazów.
+
+Po oficjalnym teście można przekazać
+`--samples-file=KATALOG_TESTU/attribution_samples.json`, aby użyć wybranych
+obrazów testowych. Można też powtórzyć próbę na tych samych obrazach
+walidacyjnych, wskazując plik `samples.json` z poprzedniego uruchomienia.
+
+### Porównanie trzech metod Captum
+
+```bash
+uv run --offline --no-sync lista5 transfer_attribution KATALOG_D/best_model.pt \
+  --samples-file=KATALOG_PRÓBEK/attribution_samples.json --device=cpu
+```
+
+Plik próbek zawiera `validation_indices` albo `test_indices`. Program analizuje
+logit klasy przewidzianej na pełnym obrazie i zapisuje plansze PNG, surowe
+mapy w `attribution_maps.npz` oraz parametry metod w `attribution.json`.
+Pomyłki i trafienia trafiają na osobne plansze z maksymalnie czterema obrazami.
+Saliency pokazuje średnią z bezwzględnych gradientów w kanałach RGB, ze
+skalą przyciętą do 99. percentyla. Layer GradCAM korzysta z `extractor.layer4`.
+Occlusion używa okna 45×45, kroku 22 i zera w przestrzeni znormalizowanej.
+Czerwień oznacza spadek logitu po zasłonięciu, a niebieski jego wzrost.
+Każda mapa jest skalowana osobno do wyświetlenia.
+
+`occlusion_control.csv` porównuje spadek logitu po zasłonięciu obszaru o
+najwyższej średniej GradCAM oraz rozłącznego obszaru o najniższej średniej.
+Dodatni spadek oznacza osłabienie logitu pierwotnej predykcji.
