@@ -21,8 +21,8 @@ class CommandTests(unittest.TestCase):
         entries = {entry.name: entry.value for entry in
                    metadata.distribution('sieci-neuron').entry_points
                    if entry.group == 'console_scripts'}
-        self.assertEqual(entries, {name: f'{name}.cli:main'
-                                  for name in ['lista1', 'lista2', 'lista3', 'lista4', 'lista5', 'utils']})
+        expected_names = ['lista1', 'lista2', 'lista3', 'lista4', 'lista5', 'lista6', 'utils']
+        self.assertEqual(entries, {name: f'{name}.cli:main' for name in expected_names})
 
     def test_commands_dispatch_without_training(self):
         cases = [
