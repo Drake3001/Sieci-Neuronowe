@@ -2,8 +2,7 @@
 
 ## Lista 6 — przygotowanie danych imion
 
-Ten etap obejmuje dane pod przyszły model przewidujący kolejne znaki.
-Nie uruchamia treningu ani nie pobiera danych z internetu.
+Polecenia poniżej przygotowują lokalne dane dla modelu przewidującego kolejne znaki.
 
 Polecenie `export-names` zapisuje po jednym CSV na kraj w `data/names_dataset/`.
 Korzysta z indeksu imion zawartego w pakiecie
@@ -60,12 +59,74 @@ batch = next(iter(loaders["train"]))
 Słownik ma 29 tokenów: `PAD=0`, `BOS=1`, `EOS=2`, litery `a–z=3–28`.
 Dla `anna` wejściem jest `[BOS,a,n,n,a]`, celem `[a,n,n,a,EOS]`;
 obie sekwencje są dopełniane z prawej `PAD`, domyślnie do długości 17.
-`target_mask` obejmuje litery i `EOS`, a pomija `PAD` — należy uwzględnić ją
-w przyszłej funkcji straty. Maska przyczynowa Self-Attention będzie elementem modelu.
+`target_mask` obejmuje litery i `EOS`. Trening pomija cele `PAD` w stracie i metrykach.
+Maska przyczynowa Self-Attention jest elementem modelu.
 DataLoadery trzymają dane na CPU, domyślnie używają batcha 64,
 `num_workers=0` i zachowują ostatni niepełny batch. Tasowany jest tylko train,
 z własnym generatorem korzystającym domyślnie z seedu manifestu.
 `load_datasets(data_dir)` zwraca słownik Datasetów i manifest bez tworzenia loaderów.
+
+### Trening wariantów modelu
+
+```bash
+uv run lista6 train KATALOG_DANYCH
+uv run lista6 train KATALOG_DANYCH --config=experiments.json --device=cpu
+```
+
+Pierwsze polecenie trenuje wariant `baseline` z wartościami domyślnymi.
+`--config` przyjmuje plik JSON ze słownikiem wariantów, np.
+
+```json
+{
+  "small": {"d_model": 8, "num_layers": 2},
+  "wide": {"d_model": 16, "num_layers": 2, "epochs": 20}
+}
+```
+
+Ten sam słownik można przekazać bezpośrednio w Pythonie:
+
+```python
+from lista6.training import train_models
+
+run_dir = train_models(
+    {
+        "small": {"d_model": 8, "num_layers": 2},
+        "wide": {"d_model": 16, "num_layers": 2, "epochs": 20},
+    },
+    data_dir="data/lista6/processed/KATALOG_URUCHOMIENIA",
+)
+```
+
+Wariant może ustawić `d_model`, `num_layers`, `epochs`, `batch_size` oraz
+`learning_rate`. Domyślne wartości to odpowiednio 8, 2, 10, 64 i 0.001.
+Funkcja przyjmuje też `output_dir` (domyślnie `results/lista6`), `seed`
+(domyślnie 42) i `device` (domyślnie `auto`, czyli CUDA, jeśli jest dostępna,
+lub CPU). Zwraca ścieżkę wspólnego katalogu uruchomienia z plikiem `config.json`.
+Każdy podfolder wariantu zawiera `history.csv` z metrykami train i validation
+po każdej epoce, `best_model.pt` z najniższą walidacyjną perplexity oraz
+`last_model.pt` z wagami po ostatniej epoce. Do odtworzenia sieci przekaż
+`model_config` z checkpointu do `NameTransformer`, a następnie wczytaj jego
+`state_dict`.
+
+### Test checkpointów
+
+```bash
+uv run lista6 test KATALOG_DANYCH \
+  results/lista6/RUN/small/best_model.pt \
+  results/lista6/RUN/wide/best_model.pt --device=auto --batch-size=64
+uv run lista6 analyze KATALOG_WYNIKÓW/predictions.csv
+```
+
+Wskaż przetworzony katalog danych użyty podczas treningu. Polecenie `test`
+ocenia checkpointy na jego zbiorze testowym i zapisuje wspólne
+`summary.csv` oraz po jednym podfolderze na checkpoint. Domyślna ścieżka
+wyników to `results/lista6/test`. Można ją zmienić przez `--output-dir`.
+
+`predictions.csv` ma po jednym wierszu na przewidywany znak lub `EOS`.
+Model na każdej pozycji otrzymuje rzeczywisty prefiks. Na podstawie CSV
+polecenia `test` i `analyze` zapisują obok niego `metrics.csv`,
+`confusion_matrix.csv`, `by_position.csv` i `by_name_length.csv`.
+`analyze` potrzebuje jedynie zapisanego CSV.
 
 ## Uruchamianie skryptów
 

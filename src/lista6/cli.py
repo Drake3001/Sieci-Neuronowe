@@ -1,6 +1,7 @@
-"""Offline preparation and inspection commands for lista6."""
+"""Data preparation, training and evaluation commands for lista6."""
 
 import json
+from pathlib import Path
 
 import fire
 
@@ -52,8 +53,44 @@ def inspect(data_dir, batch_size=64):
     }, ensure_ascii=False, indent=2))
 
 
+def train(data_dir, *, config=None, device='auto', seed=42, output_dir='results/lista6'):
+    """Train the baseline or the named variants in a JSON configuration file."""
+    from .training import train_models
+
+    try:
+        models = {'baseline': {}} if config is None else json.loads(Path(config).read_text(encoding='utf-8'))
+        result = train_models(models, data_dir=data_dir, device=device, seed=seed, output_dir=output_dir)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki: {result}')
+
+
+def test(data_dir, *checkpoints, device='auto', batch_size=64, output_dir='results/lista6/test'):
+    """Evaluate checkpoint paths on the test split and save prediction tables."""
+    from .evaluation import evaluate_checkpoints
+
+    try:
+        result = evaluate_checkpoints(checkpoints, data_dir=data_dir, device=device,
+                                      batch_size=batch_size, output_dir=output_dir)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki: {result}')
+
+
+def analyze(predictions_path):
+    """Rebuild evaluation tables beside a saved predictions.csv."""
+    from .evaluation import analyze_predictions
+
+    try:
+        analyze_predictions(predictions_path)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki: {Path(predictions_path).resolve().parent}')
+
+
 def main():
-    fire.Fire({'export-names': export_names, 'prepare': prepare, 'inspect': inspect})
+    fire.Fire({'export-names': export_names, 'prepare': prepare, 'inspect': inspect,
+               'train': train, 'test': test, 'analyze': analyze})
 
 
 if __name__ == '__main__':
