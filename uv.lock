@@ -623,6 +623,19 @@ wheels = [
 ]
 
 [[package]]
+name = "names-dataset"
+version = "3.3.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pycountry" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ca/d1/5f9d26f4090035e482f8971a9c3f6b04ed3fc92340c6bb0c349e408aa62b/names_dataset-3.3.1.tar.gz", hash = "sha256:55f17d0fff976d69ac59d5181e3dd4c3601b18523ce876cbbd83f87f0ef7fd11", size = 55733980, upload-time = "2025-04-08T08:50:13.902Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/80/4d/11c1373e5e21e03963d7b5d63181a073ee4ea0d213efc5cef36cd74aa69c/names_dataset-3.3.1-py3-none-any.whl", hash = "sha256:9fb1b60a82de8bea004e7755b6133df0b4a029f93b9ee18bfa37f356f2b8c75e", size = 55725266, upload-time = "2025-04-08T08:50:06.998Z" },
+]
+
+[[package]]
 name = "narwhals"
 version = "2.26.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1011,6 +1024,15 @@ wheels = [
 ]
 
 [[package]]
+name = "pycountry"
+version = "26.2.16"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/de/1d/061b9e7a48b85cfd69f33c33d2ef784a531c359399ad764243399673c8f5/pycountry-26.2.16.tar.gz", hash = "sha256:5b6027d453fcd6060112b951dd010f01f168b51b4bf8a1f1fc8c95c8d94a0801", size = 7711342, upload-time = "2026-02-17T03:42:52.367Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9c/42/7703bd45b62fecd44cd7d3495423097e2f7d28bc2e99e7c1af68892ab157/pycountry-26.2.16-py3-none-any.whl", hash = "sha256:115c4baf7cceaa30f59a4694d79483c9167dbce7a9de4d3d571c5f3ea77c305a", size = 8044600, upload-time = "2026-02-17T03:42:49.777Z" },
+]
+
+[[package]]
 name = "pyparsing"
 version = "3.3.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1194,11 +1216,15 @@ dependencies = [
 interpretability = [
     { name = "captum" },
 ]
+names-dataset = [
+    { name = "names-dataset" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "captum", marker = "extra == 'interpretability'", specifier = ">=0.9.0" },
     { name = "fire", specifier = ">=0.7.0" },
+    { name = "names-dataset", marker = "extra == 'names-dataset'", specifier = "==3.3.1" },
     { name = "pandas", specifier = ">=3.0.6" },
     { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "seaborn", specifier = ">=0.13.2" },
@@ -1206,7 +1232,7 @@ requires-dist = [
     { name = "torchvision", specifier = ">=0.29.2" },
     { name = "ucimlrepo", specifier = ">=0.0.7" },
 ]
-provides-extras = ["interpretability"]
+provides-extras = ["interpretability", "names-dataset"]
 
 [[package]]
 name = "six"

@@ -34,3 +34,6 @@ utils = "utils.cli:main"
 interpretability = [
     "captum>=0.9.0",
 ]
+names-dataset = [
+    "names-dataset==3.3.1",
+]

@@ -5,19 +5,21 @@
 Ten etap obejmuje dane pod przyszły model przewidujący kolejne znaki.
 Nie uruchamia treningu ani nie pobiera danych z internetu.
 
-Rozpakuj lokalnie CSV z sekcji
-[Full dataset projektu names-dataset](https://pypi.org/project/names-dataset/#user-content-full-dataset).
-Importer przegląda rekurencyjnie wszystkie pliki `.csv` w podanym katalogu.
-Oczekuje UTF-8 i czterech kolumn rozdzielonych przecinkiem:
-`first_name,last_name,gender,country_code`, z takim nagłówkiem lub bez niego.
-Można wskazać katalog zawierający wyłącznie CSV wybranych krajów.
+Polecenie `export-names` zapisuje po jednym CSV na kraj w `data/names_dataset/`.
+Korzysta z indeksu imion zawartego w pakiecie
+[names-dataset](https://pypi.org/project/names-dataset/). Eksport obejmuje skojarzenia
+imion z krajami zapisane w tym indeksie. W CSV pola nazwiska i płci są puste.
+`--countries` wybiera kraje, a `--output-dir` zmienia katalog eksportu.
 
 ```bash
-uv sync --locked
-uv run lista6 prepare --raw-dir=data/lista6/raw
-uv run lista6 prepare --raw-dir=data/lista6/raw --countries=PL,DE,GB,FR,ES --max-name-length=16 --seed=42
+uv run --locked --extra names-dataset lista6 export-names --countries=PL,DE,GB,FR,ES
+uv run --locked lista6 prepare --raw-dir=data/names_dataset --countries=PL,DE,GB,FR,ES
 uv run lista6 inspect --data-dir=data/lista6/processed/KATALOG_URUCHOMIENIA --batch-size=64
 ```
+
+Importer przegląda rekurencyjnie wszystkie pliki `.csv` w podanym katalogu.
+Obsługuje również CSV z pełnego zbioru. Oczekuje UTF-8 i kolumn
+`first_name,last_name,gender,country_code`, z takim nagłówkiem lub bez niego.
 
 Domyślne kraje to Polska, Niemcy, Wielka Brytania, Francja i Hiszpania.
 Każdy wybrany kraj musi mieć rekordy w dostarczonych plikach. Kody krajów

@@ -1,1 +1,1 @@
-"""Character-level names data for exercise 6."""
+"""Character-level name prediction for exercise 6."""
