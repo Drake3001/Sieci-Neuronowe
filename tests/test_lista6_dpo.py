@@ -7,6 +7,7 @@ import random
 from string import ascii_lowercase
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import torch
 from torch.utils.data import DataLoader, TensorDataset
@@ -17,7 +18,8 @@ from lista6.data.prepare import HEADER, prepare_data
 from lista6.data.tokenizer import EOS, PAD, VOCAB
 from lista6.generation import generate_names
 from lista6.model import NameTransformer
-from lista6.training.dpo import _encode_pairs, _run_pair_epoch, dpo_losses, sequence_log_probs, train_dpo
+from lista6.training.dpo import (_checkpoint_score, _encode_pairs, _run_pair_epoch,
+                                 _shuffled_indices, dpo_losses, sequence_log_probs, train_dpo)
 from lista6.training.preferences import country_groups, match_pairs, pair_rows, prefer_country_count
 
 
@@ -107,9 +109,52 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual(*train_pairs)
         self.assertTrue((run / 'plots' / 'perplexity.png').is_file())
         self.assertTrue((run / 'plots' / 'cross_entropy.png').is_file())
+        self.assertTrue((run / 'plots' / 'p0.6' / 'perplexity.png').is_file())
+        self.assertTrue((run / 'plots' / 'p0.9' / 'perplexity.png').is_file())
+
+    def test_fixed_steps_use_nested_pools_and_select_baseline_or_earliest_best(self):
+        config = {'d_model': 4, 'max_sequence_length': 5, 'num_layers': 1}
+        checkpoint = self.root / 'baseline.pt'
+        torch.save({'model_config': config, 'state_dict': NameTransformer(**config).state_dict(),
+                    'epoch': 3}, checkpoint)
+        baseline = {'validation_perplexity': 10, 'validation_country_only_perplexity': 12}
+        above_limit = {'validation_perplexity': 11, 'validation_country_only_perplexity': 9}
+        below_limit = {'validation_perplexity': 10.4, 'validation_country_only_perplexity': 9}
+        metrics = [baseline, above_limit, above_limit, below_limit, below_limit]
+        with patch('lista6.training.dpo._validation_metrics', side_effect=metrics):
+            run = train_dpo(self.data_dir, checkpoint, probabilities=0.75, batch_size=4,
+                            pair_sizes='3,all', max_steps=3, eval_every_steps=2,
+                            max_validation_perplexity_increase=0.05, generation_count=7,
+                            device='cpu', output_dir=self.root / 'steps')
+        settings = json.loads((run / 'config.json').read_text(encoding='utf-8'))
+        small, large = (run / variant['directory'] for variant in settings['variants'])
+        self.assertEqual(_read_csv(small / 'train_pairs.csv'), _read_csv(large / 'train_pairs.csv')[:3])
+        self.assertEqual(_read_csv(small / 'validation_pairs.csv'), _read_csv(large / 'validation_pairs.csv'))
+        for directory in (small, large):
+            self.assertEqual([row['step'] for row in _read_csv(directory / 'history.csv')], ['0', '2', '3'])
+        summary = _read_csv(run / 'summary.csv')
+        self.assertEqual([row['step'] for row in summary], ['0', '0', '2'])
+        self.assertEqual([row['generated_count'] for row in summary], ['7', '7', '7'])
+        self.assertFalse((run / 'plots' / 'p0.75').exists())
+        for variant in settings['variants']:
+            size = variant['splits']['train']['pair_count']
+            plots = run / 'plots' / f'pairs_{size}' / 'p0.75'
+            self.assertTrue((plots / 'perplexity.pdf').is_file())
+            for group in ('all', 'country_only', 'other'):
+                self.assertTrue((plots / group / 'cross_entropy.png').is_file())
+                self.assertTrue((plots / group / 'perplexity.pdf').is_file())
+        indices = _shuffled_indices(3, seed=42)
+        self.assertEqual([sorted(next(indices) for _ in range(3)) for _ in range(2)], [[0, 1, 2]] * 2)
 
 
 class DpoLossTests(unittest.TestCase):
+    def test_checkpoint_score_enforces_total_validation_limit(self):
+        baseline = {'validation_perplexity': 10}
+        below_limit = {'validation_perplexity': 10.5, 'validation_country_only_perplexity': 8}
+        self.assertEqual(_checkpoint_score(below_limit, baseline, 0.05), 8)
+        self.assertEqual(_checkpoint_score({**below_limit, 'validation_perplexity': 10.51},
+                                          baseline, 0.05), math.inf)
+
     def test_sequence_scores_include_eos_and_exclude_pad(self):
         logits = torch.zeros(1, 3, len(VOCAB))
         logits[0, 1, EOS] = 4

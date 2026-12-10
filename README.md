@@ -158,6 +158,49 @@ Imiona wspólne dla wybranego kraju i innych krajów wchodzą do metryk całego
 testu. Pusta grupa ma liczebność zero i puste pola metryk. Zapisane checkpointy
 można od razu podać do `lista6 generate` lub `lista6 test`.
 
+Porównanie wielkości puli FR przy tej samej liczbie kroków optymalizatora:
+
+```bash
+uv run lista6 dpo KATALOG_DANYCH CHECKPOINT_MLP64 \
+  --country=FR --pair-sizes=3059,all --probabilities=0.60,0.75,0.90 \
+  --max-steps=610 --eval-every-steps=48 --max-validation-perplexity-increase=0.05
+```
+
+Mniejsza pula jest podzbiorem pełnej puli i dziedziczy jej etykiety preferencji.
+W trybie krokowym każdy wariant zużywa tę samą liczbę batchy, również gdy musi
+powtórzyć przejście przez pulę. Podany limit wybiera checkpoint o najniższej
+perplexity na walidacyjnej grupie wyłącznie FR przy wzroście perplexity całej
+walidacji najwyżej o 5%. Krok 0 też bierze udział w wyborze.
+
+`summary.csv` porównuje wybrane kroki i ich metryki. Przy porównywaniu wielu
+pul domyślnie zestawia też 2048 generacji na checkpoint. Opcja
+`--generation-count` zmienia tę liczbę. Imię bez dopasowania w zapisanym
+zbiorze trafia do grupy nieznanej. Dla porównania pul katalog `plots/` zawiera
+osobny katalog dla każdej liczebności, np. `pairs_3059/` i `pairs_39026/`.
+W każdej puli katalogi `p0.6/`, `p0.75/` i `p0.9/` zawierają wykresy
+poszczególnych poziomów preferencji z niezależnymi skalami.
+Podkatalogi `all/`, `country_only/` i `other/` zawierają wykresy pojedynczych
+grup. Na dłuższych przebiegach pliki z końcówką `_early` pokazują pierwszych
+pięć zapisanych pomiarów po punkcie startowym. Puste kółko wskazuje checkpoint
+wybrany na walidacji, a pozioma linia pokazuje wynik modelu bazowego.
+Pełny wykres perplexity używa oznaczonej skali logarytmicznej, jeśli stosunek
+najwyższej wartości do najniższej wynosi co najmniej 10.
+`uv run lista6 dpo-plots KATALOG_PRZEBIEGU` odtwarza wykresy z zapisanych
+historii, także dla starszych przebiegów.
+
+### DPO na wybranych parach z generacji
+
+```bash
+uv run lista6 dpo-pairs KATALOG_DANYCH CHECKPOINT_MLP64 \
+  experiments/lista6/generated_preferences.json --epochs=10 --batch-size=4
+```
+
+Plik JSON zawiera osobne listy `train` i `test`. Każda para określa imię
+`chosen` i `rejected`. Zestaw przykładowy powstał z 320 probabilistycznych
+generacji i zawiera 16 par treningowych oraz 6 par testowych. Polecenie
+zapisuje wyniki par testowych przed i po dostrojeniu, metryki całego
+oryginalnego zbioru testowego i checkpoint z ostatniej epoki.
+
 ### Wykresy treningu
 
 ```bash

@@ -70,6 +70,22 @@ def prefer_country_count(probability, pair_count):
 
 
 def pair_rows(pairs, country_wins):
-    for index, (country_name, other_name) in enumerate(pairs):
-        chosen, rejected = (country_name, other_name) if index < country_wins else (other_name, country_name)
+    if isinstance(country_wins, int):
+        country_wins = [True] * country_wins + [False] * (len(pairs) - country_wins)
+    for (country_name, other_name), country_won in zip(pairs, country_wins, strict=True):
+        chosen, rejected = (country_name, other_name) if country_won else (other_name, country_name)
         yield dict(zip(PAIR_COLUMNS, (country_name, other_name, chosen, rejected), strict=True))
+
+
+def nested_preferences(probability, sizes, rng):
+    """Assign labels once, meeting the rounded target at each nested pool boundary."""
+    orientations = []
+    previous_size = previous_wins = 0
+    for size in sizes:
+        wins = prefer_country_count(probability, size)
+        band_wins = wins - previous_wins
+        band = [True] * band_wins + [False] * (size - previous_size - band_wins)
+        rng.shuffle(band)
+        orientations.extend(band)
+        previous_size, previous_wins = size, wins
+    return orientations

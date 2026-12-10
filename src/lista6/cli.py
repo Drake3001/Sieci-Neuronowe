@@ -135,15 +135,44 @@ def generate(checkpoint, *, temperature=1.0, top_k=None, count=10, seed=42, devi
 
 def dpo(data_dir, checkpoint, *, country='PL', probabilities=(0.60, 0.75, 0.90),
         epochs=5, beta=0.1, learning_rate=1e-4, batch_size=64, seed=42, device='auto',
-        output_dir='results/lista6/dpo'):
+        output_dir='results/lista6/dpo', pair_sizes=None, max_steps=None, eval_every_steps=None,
+        max_validation_perplexity_increase=None, generation_count=None):
     """Fine-tune a name model on preference pairs grouped by country."""
     from .training.dpo import train_dpo
 
     try:
         result = train_dpo(data_dir, checkpoint, country=country, probabilities=probabilities,
                            epochs=epochs, beta=beta, learning_rate=learning_rate, batch_size=batch_size,
-                           seed=seed, device=device, output_dir=output_dir)
+                           seed=seed, device=device, output_dir=output_dir, pair_sizes=pair_sizes,
+                           max_steps=max_steps, eval_every_steps=eval_every_steps,
+                           max_validation_perplexity_increase=max_validation_perplexity_increase,
+                           generation_count=generation_count)
     except (ValueError, OSError, KeyError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki: {result}')
+
+
+def dpo_plots(run_dir):
+    """Rebuild DPO plots from saved histories."""
+    from .training.dpo_plots import plot_dpo_run
+
+    try:
+        result = plot_dpo_run(run_dir)
+    except (ValueError, OSError, KeyError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wykresy: {result}')
+
+
+def dpo_pairs(data_dir, checkpoint, pairs_path, *, epochs=10, beta=0.1, learning_rate=1e-4,
+              batch_size=4, seed=42, device='auto', output_dir='results/lista6/dpo-pairs'):
+    """Fine-tune a name model on hand-selected pairs of generated names."""
+    from .training.dpo_pairs import train_dpo_pairs
+
+    try:
+        result = train_dpo_pairs(data_dir, checkpoint, pairs_path, epochs=epochs, beta=beta,
+                                 learning_rate=learning_rate, batch_size=batch_size, seed=seed,
+                                 device=device, output_dir=output_dir)
+    except (ValueError, KeyError, OSError) as exc:
         raise SystemExit(str(exc)) from None
     print(f'Wyniki: {result}')
 
@@ -151,7 +180,8 @@ def dpo(data_dir, checkpoint, *, country='PL', probabilities=(0.60, 0.75, 0.90),
 def main():
     fire.Fire({'export-names': export_names, 'prepare': prepare, 'inspect': inspect,
                'train': train, 'plots': plots, 'test': test, 'analyze': analyze,
-               'test-plots': test_plots, 'diagnose': diagnose, 'generate': generate, 'dpo': dpo})
+               'test-plots': test_plots, 'diagnose': diagnose, 'generate': generate, 'dpo': dpo,
+               'dpo-plots': dpo_plots, 'dpo-pairs': dpo_pairs})
 
 
 if __name__ == '__main__':
