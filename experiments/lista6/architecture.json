@@ -1,0 +1,7 @@
+{
+  "baseline": {"d_model": 8, "num_layers": 2, "epochs": 10, "batch_size": 64, "learning_rate": 0.001},
+  "width16": {"d_model": 16, "num_layers": 2, "epochs": 10, "batch_size": 64, "learning_rate": 0.001},
+  "width32": {"d_model": 32, "num_layers": 2, "epochs": 10, "batch_size": 64, "learning_rate": 0.001},
+  "depth1": {"d_model": 8, "num_layers": 1, "epochs": 10, "batch_size": 64, "learning_rate": 0.001},
+  "depth4": {"d_model": 8, "num_layers": 4, "epochs": 10, "batch_size": 64, "learning_rate": 0.001}
+}

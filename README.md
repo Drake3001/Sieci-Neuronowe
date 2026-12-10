@@ -70,10 +70,12 @@ z własnym generatorem korzystającym domyślnie z seedu manifestu.
 
 ```bash
 uv run lista6 train KATALOG_DANYCH
-uv run lista6 train KATALOG_DANYCH --config=experiments.json --device=cpu
+uv run lista6 train KATALOG_DANYCH --config=experiments/lista6/architecture.json
 ```
 
 Pierwsze polecenie trenuje wariant `baseline` z wartościami domyślnymi.
+Preset `architecture.json` porównuje osobno szerokość modelu (8, 16, 32 przy
+dwóch warstwach) i głębokość (1, 2, 4 warstwy przy szerokości 8).
 `--config` przyjmuje plik JSON ze słownikiem wariantów, np.
 
 ```json
@@ -108,6 +110,18 @@ po każdej epoce, `best_model.pt` z najniższą walidacyjną perplexity oraz
 `model_config` z checkpointu do `NameTransformer`, a następnie wczytaj jego
 `state_dict`.
 
+### Wykresy treningu
+
+```bash
+uv run lista6 plots results/lista6/KATALOG_TRENINGU
+```
+
+Wskaż katalog wypisany przez `lista6 train` po `Wyniki:`. Polecenie czyta
+`history.csv` z podfolderów wariantów i porównuje cross-entropy, perplexity
+i trafność następnego tokena po kolejnych epokach, osobno dla treningu
+i walidacji. Zapisuje pliki PNG i PDF w podkatalogu `plots/`.
+`--output-dir` pozwala wskazać inny katalog.
+
 ### Test checkpointów
 
 ```bash
@@ -127,6 +141,21 @@ Model na każdej pozycji otrzymuje rzeczywisty prefiks. Na podstawie CSV
 polecenia `test` i `analyze` zapisują obok niego `metrics.csv`,
 `confusion_matrix.csv`, `by_position.csv` i `by_name_length.csv`.
 `analyze` potrzebuje jedynie zapisanego CSV.
+
+### Wykresy wyników testowych
+
+```bash
+uv run lista6 test-plots results/lista6/test/KATALOG_TESTU
+```
+
+Komenda czyta zapisane tabele i zapisuje PNG oraz PDF w podkatalogu `plots/`.
+W katalogu głównym raportu są wspólne porównanie metryk i macierz pomyłek.
+W `plots/by_run/` każdy przebieg treningowy ma osobny zestaw wykresów
+perplexity i trafności, rozbicia według pozycji i długości imienia oraz
+macierz pomyłek dla najlepszego checkpointu z danego przebiegu.
+Wspólna macierz domyślnie pokazuje checkpoint z najniższą testową perplexity.
+`--confusion-model` zmienia ją na checkpoint wskazany nazwą podfolderu
+z kolumny `directory` w `summary.csv`. `--output-dir` zmienia katalog zapisu.
 
 ## Uruchamianie skryptów
 

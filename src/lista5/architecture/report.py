@@ -23,11 +23,11 @@ def save_figure(fig, path):
         plt.close(fig)
 
 
-def plot_history(series, title, destination, *, restart_epoch=None):
+def plot_history(series, title, destination, *, restart_epoch=None,
+                 metrics=(('loss', 'Cross-entropy'), ('accuracy', 'Accuracy'), ('f1', 'Macro F1'))):
     destination.mkdir(parents=True, exist_ok=True)
     colors = plt.get_cmap('tab20').colors[2:]
-    for metric, axis_label in [('loss', 'Cross-entropy'), ('accuracy', 'Accuracy'),
-                               ('f1', 'Macro F1')]:
+    for metric, axis_label in metrics:
         fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharex=True, sharey=True,
                                  layout='constrained')
         axes[0].xaxis.set_major_locator(MaxNLocator(integer=True))

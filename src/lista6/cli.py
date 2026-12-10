@@ -65,6 +65,17 @@ def train(data_dir, *, config=None, device='auto', seed=42, output_dir='results/
     print(f'Wyniki: {result}')
 
 
+def plots(run_dir, *, output_dir=None):
+    """Plot training and validation metrics for a saved training run."""
+    from .training.plots import plot_training_run
+
+    try:
+        result = plot_training_run(run_dir, output_dir=output_dir)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wykresy: {result}')
+
+
 def test(data_dir, *checkpoints, device='auto', batch_size=64, output_dir='results/lista6/test'):
     """Evaluate checkpoint paths on the test split and save prediction tables."""
     from .evaluation import evaluate_checkpoints
@@ -88,9 +99,21 @@ def analyze(predictions_path):
     print(f'Wyniki: {Path(predictions_path).resolve().parent}')
 
 
+def test_plots(run_dir, *, output_dir=None, confusion_model=None):
+    """Plot a test run from its saved CSV tables."""
+    from .evaluation.plots import plot_test_run
+
+    try:
+        result = plot_test_run(run_dir, output_dir=output_dir, confusion_model=confusion_model)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wykresy: {result}')
+
+
 def main():
     fire.Fire({'export-names': export_names, 'prepare': prepare, 'inspect': inspect,
-               'train': train, 'test': test, 'analyze': analyze})
+               'train': train, 'plots': plots, 'test': test, 'analyze': analyze,
+               'test-plots': test_plots})
 
 
 if __name__ == '__main__':
