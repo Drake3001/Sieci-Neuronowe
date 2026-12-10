@@ -1,0 +1,18 @@
+{
+  "width32x12_mlp32": {
+    "d_model": 32,
+    "num_layers": 12,
+    "output_hidden_dim": 32,
+    "epochs": 25,
+    "batch_size": 64,
+    "learning_rate": 0.001
+  },
+  "width32x12_mlp64": {
+    "d_model": 32,
+    "num_layers": 12,
+    "output_hidden_dim": 64,
+    "epochs": 25,
+    "batch_size": 64,
+    "learning_rate": 0.001
+  }
+}

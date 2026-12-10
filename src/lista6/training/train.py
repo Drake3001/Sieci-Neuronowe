@@ -19,7 +19,10 @@ from ..data.tokenizer import PAD
 from ..model import NameTransformer
 
 
-DEFAULTS = {'d_model': 8, 'num_layers': 2, 'epochs': 10, 'batch_size': 64, 'learning_rate': 0.001}
+DEFAULTS = {
+    'd_model': 8, 'num_layers': 2, 'output_hidden_dim': None,
+    'epochs': 10, 'batch_size': 64, 'learning_rate': 0.001,
+}
 HISTORY_COLUMNS = ('epoch', *(f'{split}_{metric}'
                               for split in ('train', 'validation')
                               for metric in ('loss', 'perplexity', 'accuracy')))
@@ -40,6 +43,9 @@ def _resolve_models(models):
         for field in ('d_model', 'num_layers', 'epochs', 'batch_size'):
             if type(config[field]) is not int or config[field] < 1:
                 raise ValueError(f'{name}: {field} must be a positive integer')
+        hidden_dim = config['output_hidden_dim']
+        if hidden_dim is not None and (type(hidden_dim) is not int or hidden_dim < 1):
+            raise ValueError(f'{name}: output_hidden_dim must be a positive integer or null')
         learning_rate = config['learning_rate']
         if type(learning_rate) not in (int, float) or not math.isfinite(learning_rate) or learning_rate <= 0:
             raise ValueError(f'{name}: learning_rate must be finite and positive')
@@ -84,6 +90,7 @@ def _train_model(directory, config, loaders, sequence_length, device, seed):
         'd_model': config['d_model'],
         'num_layers': config['num_layers'],
         'max_sequence_length': sequence_length,
+        'output_hidden_dim': config['output_hidden_dim'],
     }
     model = NameTransformer(**model_config).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=config['learning_rate'])

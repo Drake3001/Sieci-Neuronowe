@@ -101,6 +101,10 @@ run_dir = train_models(
 
 Wariant może ustawić `d_model`, `num_layers`, `epochs`, `batch_size` oraz
 `learning_rate`. Domyślne wartości to odpowiednio 8, 2, 10, 64 i 0.001.
+Opcjonalne `output_hidden_dim` ustawia szerokość ukrytej warstwy głowicy
+`Linear → GELU → Linear`. Pominięcie pola lub `null` wybiera głowicę liniową.
+Preset `experiments/lista6/output_mlp.json` porównuje MLP o szerokości 32 i 64
+dla modelu z dwunastoma warstwami Self-Attention i `d_model=32`.
 Funkcja przyjmuje też `output_dir` (domyślnie `results/lista6`), `seed`
 (domyślnie 42) i `device` (domyślnie `auto`, czyli CUDA, jeśli jest dostępna,
 lub CPU). Zwraca ścieżkę wspólnego katalogu uruchomienia z plikiem `config.json`.
