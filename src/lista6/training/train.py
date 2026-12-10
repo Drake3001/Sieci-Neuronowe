@@ -17,6 +17,7 @@ from ..data import create_loaders
 from ..data.prepare import write_json
 from ..data.tokenizer import PAD
 from ..model import NameTransformer
+from ..model.checkpoints import save_checkpoint
 
 
 DEFAULTS = {
@@ -73,17 +74,6 @@ def _evaluate(model, loader, device):
     return {'loss': loss, 'perplexity': math.exp(loss), 'accuracy': correct / token_count}
 
 
-def _save_checkpoint(path, model, model_config, row):
-    staging = path.with_suffix('.tmp')
-    torch.save({
-        'model_config': model_config,
-        'epoch': row['epoch'],
-        'validation_perplexity': row['validation_perplexity'],
-        'state_dict': model.state_dict(),
-    }, staging)
-    staging.replace(path)
-
-
 def _train_model(directory, config, loaders, sequence_length, device, seed):
     torch.manual_seed(seed)
     model_config = {
@@ -116,10 +106,10 @@ def _train_model(directory, config, loaders, sequence_length, device, seed):
                 row.update({f'{split}_{metric}': value for metric, value in metrics.items()})
 
             if row['validation_perplexity'] < best_perplexity:
-                _save_checkpoint(directory / 'best_model.pt', model, model_config, row)
+                save_checkpoint(directory / 'best_model.pt', model, model_config, row)
                 best_perplexity = row['validation_perplexity']
             if epoch == config['epochs']:
-                _save_checkpoint(directory / 'last_model.pt', model, model_config, row)
+                save_checkpoint(directory / 'last_model.pt', model, model_config, row)
             history.writerow(row)
             stream.flush()
 

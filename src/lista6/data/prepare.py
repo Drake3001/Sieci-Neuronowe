@@ -37,6 +37,36 @@ def write_json(path: Path, value) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
+def read_country_rows(path: Path):
+    """Yield (first name, country code) records, with None for a blank row."""
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        reader = csv.reader(stream, strict=True)
+        first_record = True
+        try:
+            for row in reader:
+                line = reader.line_num
+                if not row:
+                    yield None
+                    continue
+                if first_record and tuple(value.strip().lower() for value in row) == HEADER:
+                    first_record = False
+                    continue
+                first_record = False
+                if len(row) != 4:
+                    raise ValueError(f'{path}:{line}: expected 4 CSV columns, got {len(row)}')
+                code = row[3].strip().upper()
+                if code not in SUPPORTED_COUNTRIES:
+                    raise ValueError(f'{path}:{line}: unsupported country code {code!r}')
+                yield row[0], code
+        except (csv.Error, UnicodeError) as exc:
+            raise ValueError(f'{path}: invalid CSV/UTF-8 near line {reader.line_num}: {exc}') from exc
+
+
+def source_digest(path: Path) -> str:
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
 def prepare_data(raw_dir, *, countries=DEFAULT_COUNTRIES, max_name_length=16,
                  seed=42, output_dir=None) -> Path:
     """Import all CSVs recursively and publish a new, complete processed directory."""
@@ -62,53 +92,36 @@ def prepare_data(raw_dir, *, countries=DEFAULT_COUNTRIES, max_name_length=16,
     sources = []
     for path in files:
         file_counts = Counter()
-        try:
-            with path.open(encoding='utf-8-sig', newline='') as stream:
-                reader = csv.reader(stream, strict=True)
-                first_record = True
-                for row in reader:
-                    line = reader.line_num
-                    if not row:
-                        counts['blank_rows'] += 1
-                        file_counts['blank_rows'] += 1
-                        continue
-                    if first_record and tuple(value.strip().lower() for value in row) == HEADER:
-                        first_record = False
-                        continue
-                    first_record = False
-                    if len(row) != 4:
-                        raise ValueError(f'{path}:{line}: expected 4 CSV columns, got {len(row)}')
-                    code = row[3].strip().upper()
-                    if code not in SUPPORTED_COUNTRIES:
-                        raise ValueError(f'{path}:{line}: unsupported country code {code!r}')
-                    counts['rows_read'] += 1
-                    file_counts['rows_read'] += 1
-                    if code not in per_country:
-                        counts['outside_selected_countries'] += 1
-                        continue
-                    local = per_country[code]
-                    local['selected_rows'] += 1
-                    counts['selected_rows'] += 1
-                    name = normalize_name(row[0])
-                    if not name:
-                        reason = 'rejected_empty'
-                    elif not re.fullmatch('[a-z]+', name):
-                        reason = 'rejected_characters'
-                    elif len(name) > max_name_length:
-                        reason = 'rejected_length'
-                    else:
-                        reason = 'accepted_rows'
-                    counts[reason] += 1
-                    local[reason] += 1
-                    if reason == 'accepted_rows':
-                        if name in names:
-                            counts['duplicates_removed'] += 1
-                        names.add(name)
-        except (csv.Error, UnicodeError) as exc:
-            raise ValueError(f'{path}: invalid CSV/UTF-8 near line {reader.line_num}: {exc}') from exc
-        with path.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        sources.append({'path': str(path), 'sha256': digest, **dict(file_counts)})
+        for row in read_country_rows(path):
+            if row is None:
+                counts['blank_rows'] += 1
+                file_counts['blank_rows'] += 1
+                continue
+            first_name, code = row
+            counts['rows_read'] += 1
+            file_counts['rows_read'] += 1
+            if code not in per_country:
+                counts['outside_selected_countries'] += 1
+                continue
+            local = per_country[code]
+            local['selected_rows'] += 1
+            counts['selected_rows'] += 1
+            name = normalize_name(first_name)
+            if not name:
+                reason = 'rejected_empty'
+            elif not re.fullmatch('[a-z]+', name):
+                reason = 'rejected_characters'
+            elif len(name) > max_name_length:
+                reason = 'rejected_length'
+            else:
+                reason = 'accepted_rows'
+            counts[reason] += 1
+            local[reason] += 1
+            if reason == 'accepted_rows':
+                if name in names:
+                    counts['duplicates_removed'] += 1
+                names.add(name)
+        sources.append({'path': str(path), 'sha256': source_digest(path), **dict(file_counts)})
 
     missing = [code for code, values in per_country.items() if not values['selected_rows']]
     if missing:

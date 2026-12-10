@@ -110,6 +110,17 @@ def test_plots(run_dir, *, output_dir=None, confusion_model=None):
     print(f'Wykresy: {result}')
 
 
+def diagnose(checkpoint_test_dir):
+    """Analyze the saved next-token predictions of an evaluated checkpoint."""
+    from .evaluation.diagnostics import diagnose_checkpoint
+
+    try:
+        result = diagnose_checkpoint(checkpoint_test_dir)
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Diagnostyka: {result}')
+
+
 def generate(checkpoint, *, temperature=1.0, top_k=None, count=10, seed=42, device='auto'):
     """Sample names from a checkpoint and print one per line."""
     from .generation import generate_names
@@ -122,10 +133,25 @@ def generate(checkpoint, *, temperature=1.0, top_k=None, count=10, seed=42, devi
     print('\n'.join(names))
 
 
+def dpo(data_dir, checkpoint, *, country='PL', probabilities=(0.60, 0.75, 0.90),
+        epochs=5, beta=0.1, learning_rate=1e-4, batch_size=64, seed=42, device='auto',
+        output_dir='results/lista6/dpo'):
+    """Fine-tune a name model on preference pairs grouped by country."""
+    from .training.dpo import train_dpo
+
+    try:
+        result = train_dpo(data_dir, checkpoint, country=country, probabilities=probabilities,
+                           epochs=epochs, beta=beta, learning_rate=learning_rate, batch_size=batch_size,
+                           seed=seed, device=device, output_dir=output_dir)
+    except (ValueError, OSError, KeyError) as exc:
+        raise SystemExit(str(exc)) from None
+    print(f'Wyniki: {result}')
+
+
 def main():
     fire.Fire({'export-names': export_names, 'prepare': prepare, 'inspect': inspect,
                'train': train, 'plots': plots, 'test': test, 'analyze': analyze,
-               'test-plots': test_plots, 'generate': generate})
+               'test-plots': test_plots, 'diagnose': diagnose, 'generate': generate, 'dpo': dpo})
 
 
 if __name__ == '__main__':

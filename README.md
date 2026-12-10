@@ -133,6 +133,31 @@ długości wynikającego z pojemności checkpointu.
 W Pythonie użyj `from lista6.generation import generate_names`.
 Funkcja przyjmuje te same ustawienia i zwraca listę imion.
 
+### DPO z preferencją według kraju
+
+```bash
+uv run lista6 dpo KATALOG_DANYCH results/lista6/RUN/baseline/best_model.pt \
+  --country=PL --probabilities=0.60,0.75,0.90
+```
+
+Wskaż katalog danych użyty podczas treningu checkpointu. Polecenie odtwarza
+przypisania krajów z oryginalnych CSV wymienionych w manifeście i sprawdza ich
+sumy SHA-256. Dla każdej długości paruje imiona występujące wyłącznie w wybranym
+kraju z imionami bez przypisania do tego kraju. Dobór odbywa się osobno
+w treningu i walidacji. Każdy wariant korzysta z tych samych par. Parametr
+`--probabilities` ustala, w jakiej części par imię z wybranego kraju jest
+oznaczone jako preferowane. Domyślne ustawienia to 5 epok, `beta=0.1`,
+`learning-rate=0.0001`, batch 64 par i ziarno 42.
+
+Wyniki trafiają do nowego katalogu pod `results/lista6/dpo/`. Każdy wariant
+zapisuje pary treningowe i walidacyjne, `history.csv` od epoki 0,
+`best_model.pt` wybrany według walidacyjnej straty DPO oraz `last_model.pt`.
+Historia i wykresy obejmują cross-entropy i perplexity dla całego testu,
+imion wyłącznie z wybranego kraju oraz imion bez przypisania do tego kraju.
+Imiona wspólne dla wybranego kraju i innych krajów wchodzą do metryk całego
+testu. Pusta grupa ma liczebność zero i puste pola metryk. Zapisane checkpointy
+można od razu podać do `lista6 generate` lub `lista6 test`.
+
 ### Wykresy treningu
 
 ```bash
@@ -179,6 +204,19 @@ macierz pomyłek dla najlepszego checkpointu z danego przebiegu.
 Wspólna macierz domyślnie pokazuje checkpoint z najniższą testową perplexity.
 `--confusion-model` zmienia ją na checkpoint wskazany nazwą podfolderu
 z kolumny `directory` w `summary.csv`. `--output-dir` zmienia katalog zapisu.
+
+### Diagnostyka pojedynczego checkpointu
+
+```bash
+uv run lista6 diagnose results/lista6/test/KATALOG_TESTU/KATALOG_CHECKPOINTU
+```
+
+Komenda czyta `predictions.csv` i zapisuje w `diagnostics/` wykresy PNG i PDF
+oraz tabele CSV. Raport obejmuje macierz i ranking zamian liter, wyniki według
+pozycji i długości imienia oraz precyzję i czułość `EOS`. Macierz zamian liter
+uwzględnia pozycje, na których zarówno celem, jak i predykcją była litera.
+Trafność według pozycji i długości uwzględnia wszystkie cele literowe,
+w tym przypadki, w których model przewidział `EOS`.
 
 ## Uruchamianie skryptów
 
