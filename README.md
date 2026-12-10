@@ -114,6 +114,25 @@ po każdej epoce, `best_model.pt` z najniższą walidacyjną perplexity oraz
 `model_config` z checkpointu do `NameTransformer`, a następnie wczytaj jego
 `state_dict`.
 
+### Generowanie imion
+
+```bash
+uv run lista6 generate results/lista6/RUN/baseline/best_model.pt \
+  --temperature=0.8 --top-k=5 --count=20 --seed=42
+```
+
+Polecenie wczytuje checkpoint i wypisuje po jednym imieniu na wiersz.
+Temperatura poniżej 1 skupia prawdopodobieństwo na znakach z najwyższymi
+logitami, a temperatura powyżej 1 wyrównuje rozkład. Domyślna temperatura to 1.
+`--top-k` ogranicza losowanie do najwyżej ocenionych dozwolonych tokenów
+(od 1 do 27). Pominięcie flagi pozostawia wszystkich dozwolonych kandydatów.
+Domyślnie polecenie generuje 10 imion z ziarnem 42 i używa `--device=auto`.
+Generowanie kończy się po wylosowaniu `EOS` albo po osiągnięciu limitu
+długości wynikającego z pojemności checkpointu.
+
+W Pythonie użyj `from lista6.generation import generate_names`.
+Funkcja przyjmuje te same ustawienia i zwraca listę imion.
+
 ### Wykresy treningu
 
 ```bash

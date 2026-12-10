@@ -1,4 +1,4 @@
-"""Data preparation, training and evaluation commands for lista6."""
+"""Data preparation, training, evaluation and generation commands for lista6."""
 
 import json
 from pathlib import Path
@@ -110,10 +110,22 @@ def test_plots(run_dir, *, output_dir=None, confusion_model=None):
     print(f'Wykresy: {result}')
 
 
+def generate(checkpoint, *, temperature=1.0, top_k=None, count=10, seed=42, device='auto'):
+    """Sample names from a checkpoint and print one per line."""
+    from .generation import generate_names
+
+    try:
+        names = generate_names(checkpoint, temperature=temperature, top_k=top_k,
+                               count=count, seed=seed, device=device)
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from None
+    print('\n'.join(names))
+
+
 def main():
     fire.Fire({'export-names': export_names, 'prepare': prepare, 'inspect': inspect,
                'train': train, 'plots': plots, 'test': test, 'analyze': analyze,
-               'test-plots': test_plots})
+               'test-plots': test_plots, 'generate': generate})
 
 
 if __name__ == '__main__':

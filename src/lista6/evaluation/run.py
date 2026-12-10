@@ -2,7 +2,6 @@
 
 from datetime import datetime
 from pathlib import Path
-import pickle
 from tempfile import mkdtemp
 
 import torch
@@ -12,27 +11,12 @@ from lista5.training import resolve_device
 
 from ..data import load_datasets
 from ..data.tokenizer import VOCAB
-from ..model import NameTransformer
+from ..model.checkpoints import load_checkpoint
 from .analysis import METRIC_COLUMNS, PREDICTION_COLUMNS, analyze_predictions, write_rows
 
 
 TOKENS = {index: token for token, index in VOCAB.items()}
 SUMMARY_COLUMNS = ('directory', 'checkpoint', 'epoch', 'name_count', *METRIC_COLUMNS)
-
-
-def _load_checkpoint(path, sequence_length, device):
-    try:
-        checkpoint = torch.load(path, map_location='cpu', weights_only=True)
-        config = checkpoint['model_config']
-        capacity = config['max_sequence_length']
-        if capacity < sequence_length:
-            raise ValueError(f'model supports {capacity} positions, but test sequences have length {sequence_length}')
-        model = NameTransformer(**config)
-        model.load_state_dict(checkpoint['state_dict'])
-        epoch = checkpoint['epoch']
-    except (OSError, EOFError, pickle.UnpicklingError, KeyError, TypeError, ValueError, RuntimeError) as exc:
-        raise ValueError(f'{path}: {exc}') from exc
-    return model.to(device).eval(), epoch
 
 
 def _prediction_rows(model, loader, device):
@@ -87,7 +71,7 @@ def evaluate_checkpoints(checkpoints, *, data_dir, output_dir='results/lista6/te
 
     summary = []
     for index, path in enumerate(paths, start=1):
-        model, epoch = _load_checkpoint(path, sequence_length, device)
+        model, epoch = load_checkpoint(path, device, test_sequence_length=sequence_length)
         directory = run / f'{index:02d}_{path.parent.name}_{path.stem}'
         directory.mkdir()
         predictions_path = directory / 'predictions.csv'
